@@ -7,65 +7,149 @@
 <meta name="robots" content="noindex,nofollow">
 <title>专家库</title>
 <style>
-:root{--bg:#f7f7f8;--panel:#fff;--text:#18181b;--muted:#6b7280;--line:#e4e4e7;--accent:#2563eb;--accent-text:#fff;--ok:#15803d;--warn:#b45309;--bad:#b91c1c;--chip:#f1f5f9;color-scheme:light dark}
-@media (prefers-color-scheme:dark){:root{--bg:#111113;--panel:#1b1b1f;--text:#ededf0;--muted:#9ca3af;--line:#2e2e35;--accent:#60a5fa;--accent-text:#0b1220;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171;--chip:#26262c}}
+:root{--ink:#1a2947;--body:#34435f;--muted:#6f7d98;--faint:#9aa6bd;--line:#dde5f1;--line2:#ebf0f7;--bg:#f2f5fb;--panel:#fff;--blue:#2563eb;--blue-d:#1d4ed8;--soft:#eef4ff;--soft2:#f6f9ff;--side:#13244a;--side-on:#24407c;--side-ink:#b7c5e4;--green:#166534;--green-bg:#dcfce7;--amber:#92400e;--amber-bg:#fef3c7;--red:#b42318;--red-bg:#fde7e7;--sky:#0b5a85;--sky-bg:#e0f2fe;--gray:#55627a;--gray-bg:#eef1f6;color-scheme:light}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--body);font:13px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif}
+h1,h2,h3,p{margin:0}
+h1{font-size:22px;line-height:1.35;color:var(--ink);letter-spacing:-.2px}
+h1 .pill{vertical-align:middle;margin-left:4px;font-weight:400;letter-spacing:0}
+h2{font-size:15px;color:var(--ink)}
+h3{font-size:13px;color:var(--ink)}
 button,input,select,textarea{font:inherit;color:inherit}
-.wrap{max-width:1100px;margin:0 auto;padding:16px}
-.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
-.bar h1{font-size:16px;margin:0 8px 0 0}
-.grow{flex:1}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
-.panel h2{font-size:14px;margin:0 0 8px}
-.muted{color:var(--muted)}
-.small{font-size:12px}
-input[type=text],input[type=password],input[type=number],input[type=date],select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 9px;min-width:0}
-textarea{width:100%;min-height:70px;resize:vertical}
-input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.btn{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
-.btn:hover{border-color:var(--accent)}
-.btn.primary{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
-.btn:disabled{opacity:.5;cursor:default}
-table{width:100%;border-collapse:collapse}
-th,td{text-align:left;padding:7px 8px;border-top:1px solid var(--line);vertical-align:top}
-th{font-size:12px;color:var(--muted);font-weight:600;border-top:0}
-td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+button{cursor:pointer}
+input[type=text],input[type=password],input[type=number],input[type=date],select,textarea{background:#fff;border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-width:0;color:var(--ink)}
+textarea{width:100%;min-height:84px;resize:vertical;line-height:1.7}
+input::placeholder,textarea::placeholder{color:var(--faint)}
+input:focus,select:focus,textarea:focus,button:focus-visible,[tabindex]:focus-visible{outline:2px solid #93b4fb;outline-offset:1px}
+.btn{background:#fff;border:1px solid var(--line);border-radius:8px;padding:7px 13px;color:var(--ink);white-space:nowrap}
+.btn:hover{background:var(--soft);border-color:#c5d5f5}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+.btn.primary:hover{background:var(--blue-d);border-color:var(--blue-d)}
+.btn.small{padding:3px 9px;font-size:12px;border-radius:6px}
+.btn:disabled{opacity:.55;cursor:default}
+.link{background:none;border:0;padding:0;color:var(--blue);text-align:left}
+.link:hover{text-decoration:underline}
+.muted{color:var(--muted)}.faint{color:var(--faint)}.small{font-size:12px}.num{font-variant-numeric:tabular-nums}
+.need{color:var(--red);font-weight:600}
+
+/* 骨架 */
+.side{position:fixed;inset:0 auto 0 0;width:208px;background:var(--side);color:var(--side-ink);padding:26px 16px 18px;display:flex;flex-direction:column;z-index:5}
+.brand{color:#fff;font-size:21px;font-weight:700;letter-spacing:3px;padding:0 10px;margin-bottom:28px}
+.brand small{display:block;font-size:9px;letter-spacing:2px;font-weight:400;color:#8fa3cf;margin-top:2px}
+.nav{display:grid;gap:4px}
+.nav button{display:flex;justify-content:space-between;align-items:center;gap:8px;border:0;background:none;color:var(--side-ink);text-align:left;padding:10px 12px;border-radius:8px;font-size:13px}
+.nav button:hover{background:#1b3162;color:#fff}
+.nav button.on{background:var(--side-on);color:#fff;font-weight:600}
+.badge{background:#f59e0b;color:#3b2600;border-radius:999px;font-size:11px;font-weight:700;padding:0 7px;line-height:18px}
+.side .foot{margin-top:auto;font-size:11.5px;line-height:1.9;color:#8fa3cf;padding:0 10px}
+.side .foot b{color:#fff;font-weight:600}
+.side .foot .link{color:#b7c5e4;font-size:11.5px}
+.shell{margin-left:208px;min-width:0}
+.top{position:sticky;top:0;z-index:4;background:#fff;border-bottom:1px solid var(--line);padding:11px 28px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.crumb{font-size:12px;color:var(--muted);margin-right:auto}
+.crumb b{color:var(--ink);font-weight:600}
+.top #q{width:min(300px,42vw)}
+.main{max-width:1480px;margin:0 auto;padding:24px 28px 56px}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.head p{font-size:12.5px;color:var(--muted);margin-top:5px}
+.head .tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+/* 统计卡片 */
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:0}
+.stat span{display:block;font-size:11.5px;color:var(--muted)}
+.stat b{display:block;font-size:22px;line-height:1.5;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.3px}
+.stat small{display:block;font-size:11.5px;color:var(--faint)}
+.stat.warn b{color:#b45309}
+
+/* 筛选与表格 */
+.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.filters .count{margin-left:auto;font-size:12px;color:var(--muted)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:18px}
+.panel>h2{padding:14px 16px 0}
+.tw{overflow:auto;max-height:72vh}
+table{border-collapse:collapse;width:100%;font-size:12.5px;text-align:left}
+th{position:sticky;top:0;z-index:1;background:#f7f9fd;color:var(--muted);font-size:11.5px;font-weight:600;padding:10px 14px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:12px 14px;border-bottom:1px solid var(--line2);vertical-align:top;overflow-wrap:anywhere}
+tbody tr:last-child td{border-bottom:0}
 tr.click{cursor:pointer}
-tr.click:hover td{background:var(--chip)}
-.chip{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--chip);font-size:12px;white-space:nowrap}
-.chip.warn{color:var(--warn)}
-.chip.ok{color:var(--ok)}
-.need{color:var(--bad);font-weight:600}
-.todo{border-left:3px solid var(--warn)}
-.todo ul{margin:6px 0 0;padding-left:18px}
-.todo li{margin:2px 0}
-.linkbtn{background:none;border:0;padding:0;color:var(--accent);cursor:pointer;text-decoration:underline}
-.form{display:grid;grid-template-columns:110px 1fr;gap:8px 10px;align-items:center}
-.form label{color:var(--muted);font-size:13px}
+tr.click:hover td{background:var(--soft2)}
+tr.group td{background:#f1f5fc;color:var(--ink);font-weight:600;padding:8px 14px;font-size:12px}
+tr.group td span{color:var(--muted);font-weight:400;margin-left:6px}
+td.r,th.r{text-align:right}
+td .t1{color:var(--ink);font-weight:600}
+td .t2{font-size:12px;color:var(--muted);margin-top:2px}
+.clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;white-space:pre-wrap}
+.clamp.two{-webkit-line-clamp:2}
+.money{color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;line-height:19px;white-space:nowrap;background:var(--gray-bg);color:var(--gray)}
+.pill+.pill{margin-left:4px}
+.pill.green{background:var(--green-bg);color:var(--green)}.pill.blue{background:#dbe7ff;color:#1e3fae}.pill.amber{background:var(--amber-bg);color:var(--amber)}
+.pill.sky{background:var(--sky-bg);color:var(--sky)}.pill.red{background:var(--red-bg);color:var(--red)}.pill.line{background:#fff;border:1px solid var(--line);color:var(--muted);line-height:17px}
+.tags{margin-top:4px;display:flex;gap:4px;flex-wrap:wrap}
+.empty{padding:36px 16px;text-align:center;color:var(--muted)}
+
+/* 待补 */
+.todo-group{padding:12px 16px;border-bottom:1px solid var(--line2)}
+.todo-group:last-child{border-bottom:0}
+.todo-group h3{margin-bottom:6px}
+.todo-item{display:flex;gap:8px;align-items:baseline;padding:3px 0;flex-wrap:wrap}
+
+/* 提示 */
+.msg{padding:9px 12px;border-radius:9px;margin-bottom:14px;border:1px solid var(--line);background:#fff}
+.msg.err{border-color:#f3b5b0;background:#fff5f4;color:var(--red)}
+.msg.ok{border-color:#b7e3c5;background:#f2fbf5;color:var(--green)}
+.msg.info{border-color:#c5d5f5;background:var(--soft);color:#1e3fae}
+.conflict{border:1px solid #f1cf8a;background:#fffaf0;border-radius:9px;padding:10px 12px;margin-bottom:10px}
+
+/* 弹窗 */
+.overlay{position:fixed;inset:0;z-index:20;background:rgba(19,36,74,.42);display:flex;align-items:flex-start;justify-content:center;padding:5vh 12px;overflow:auto}
+.dialog{background:#fff;border-radius:14px;width:min(620px,100%);box-shadow:0 24px 70px rgba(19,36,74,.28);overflow:hidden}
+.dialog.wide{width:min(980px,100%)}
+.dhead{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;padding:18px 22px;border-bottom:1px solid var(--line)}
+.dhead h2{font-size:17px;line-height:1.4}
+.dbody{padding:18px 22px}
+.dfoot{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:14px 22px;border-top:1px solid var(--line);background:#fafbfe}
+.x{border:0;background:none;font-size:20px;line-height:1;color:var(--muted);padding:2px 6px;border-radius:6px}
+.x:hover{background:var(--gray-bg)}
+.box{border:1px solid var(--line);background:#f9fbfe;border-radius:10px;padding:13px 15px;margin-bottom:12px}
+.box>h3{margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.box .pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--body);max-height:240px;overflow:auto}
+.box .line{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.box .label{font-size:11.5px;color:var(--muted);font-weight:600;margin:10px 0 3px}
+.cand{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.cand:first-of-type{border-top:0;padding-top:0;margin-top:0}
+.form{display:grid;grid-template-columns:104px 1fr;gap:10px 12px;align-items:center}
+.form label{color:var(--muted);font-size:12.5px}
 .form .full{grid-column:1/-1}
-.actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}
-.overlay{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-start;justify-content:center;padding:40px 12px;overflow:auto}
-.dialog{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;width:min(620px,100%)}
-.dialog h2{font-size:15px;margin:0 0 12px}
-.msg{padding:8px 10px;border-radius:8px;margin-bottom:12px;border:1px solid var(--line)}
-.msg.err{border-color:var(--bad);color:var(--bad)}
-.msg.ok{border-color:var(--ok);color:var(--ok)}
-.msg.info{border-color:var(--accent)}
-.conflict{border:1px solid var(--warn);border-radius:8px;padding:8px 10px;margin:8px 0}
-.setup{max-width:520px;margin:48px auto}
-@media (max-width:640px){.form{grid-template-columns:1fr}.hide-sm{display:none}}
+.form .hint{grid-column:1/-1;font-size:12px;color:var(--muted)}
+.setup{max-width:500px;margin:9vh auto;padding:0 16px}
+.setup .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:24px;box-shadow:0 10px 40px rgba(19,36,74,.08)}
+.setup h1{font-size:20px;margin-bottom:6px}
+.setup .actions{display:flex;justify-content:flex-end;margin-top:16px}
+
+@media (max-width:1100px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:760px){
+  .side{inset:auto 0 0 0;width:100%;height:56px;padding:0;flex-direction:row}
+  .brand,.side .foot{display:none}
+  .nav{display:flex;width:100%;justify-content:space-around;align-items:center;gap:0}
+  .nav button{padding:8px 6px;font-size:11.5px;flex-direction:column;gap:0}
+  .shell{margin-left:0}.top{padding:10px 14px}.main{padding:18px 14px 84px}
+  .form{grid-template-columns:1fr}.hide-sm{display:none}
+}
 </style>
 </head>
 <body>
-<div class="wrap" id="app"><p class="muted">正在加载…</p></div>
+<div id="app"><div class="setup"><p class="muted">正在加载…</p></div></div>
 
-<!-- ============ 核心逻辑：不碰页面元素，页面和自动测试共用这一段 ============ -->
+<!-- ============ 核心逻辑：不碰页面元素，页面和自检脚本共用这一段 ============ -->
 <script id="core">
 (function (root) {
   'use strict';
   var API = 'https://api.github.com';
   var MAX_FILE_BYTES = 900 * 1024; // GitHub 对超过 1MB 的文件不返回内容，留出余量
+  var IMPORTED = '历史导入';
 
   function b64encode(str) {
     var bytes = new TextEncoder().encode(str), bin = '';
@@ -104,11 +188,13 @@ tr.click:hover td{background:var(--chip)}
     }
   }
 
-  // 计费时长：首段以内按首段计，之后按步长向上取整
+  // 计费时长：落在哪一档就按那一档计；超过最后一档后，每满一个步长（不足按一个算）往上加
   function billableHours(minutes, rule) {
-    if (minutes == null) return null;
-    if (minutes <= rule.first_minutes) return rule.first_hours;
-    return Math.ceil(minutes / rule.step_minutes) * rule.step_minutes / 60;
+    if (minutes == null || !rule) return null;
+    var tiers = rule.tiers;
+    for (var i = 0; i < tiers.length; i++) if (minutes <= tiers[i].upto) return tiers[i].hours;
+    var last = tiers[tiers.length - 1];
+    return Math.round((last.hours + Math.ceil((minutes - last.upto) / rule.step_minutes) * rule.step_minutes / 60) * 10000) / 10000;
   }
   // 取某一天生效的单价：费率表里生效日期不晚于该日的最后一条
   function unitPriceOn(vendor, date, overseas) {
@@ -141,10 +227,11 @@ tr.click:hover td{background:var(--chip)}
     this.owner = opts.owner; this.repo = opts.repo; this.branch = opts.branch || 'main';
     this.token = opts.token || ''; this.user = opts.user || '';
     this.fetch = opts.fetchImpl || root.fetch.bind(root);
+    this.cache = opts.cache || null; // 可选：按内容哈希长期保存文件内容，下次打开不用重新下载
     this.files = new Map();   // path -> { sha, records }
     this.byId = new Map();    // id -> 当前记录
     this.base = new Map();    // id -> 读取时的原样，用来判断别人有没有改过
-    this.blobs = new Map();   // 内容哈希 -> 文本，内容不变就不重复下载
+    this.blobs = new Map();
     this.requests = 0;
   }
 
@@ -164,9 +251,14 @@ tr.click:hover td{background:var(--chip)}
 
   Store.prototype.blob = async function (sha) {
     if (this.blobs.has(sha)) return this.blobs.get(sha);
-    var b = await this.api('GET', '/git/blobs/' + sha);
-    if (b.encoding !== 'base64' || (b.size > 0 && !b.content)) throw new Error('读不到文件内容，已中止');
-    var text = b64decode(b.content);
+    var text = null;
+    if (this.cache) { try { text = await this.cache.get(sha); } catch (e) { text = null; } }
+    if (text == null) {
+      var b = await this.api('GET', '/git/blobs/' + sha);
+      if (b.encoding !== 'base64' || (b.size > 0 && !b.content)) throw new Error('读不到文件内容，已中止');
+      text = b64decode(b.content);
+      if (this.cache) { try { await this.cache.set(sha, text); } catch (e) { /* 存不下就每次重新下载 */ } }
+    }
     this.blobs.set(sha, text);
     return text;
   };
@@ -183,6 +275,7 @@ tr.click:hover td{background:var(--chip)}
     }));
     this.files = files; this.byId = new Map(); this.base = new Map();
     files.forEach(function (f, path) { self.indexFile(path); });
+    if (this.cache && this.cache.keep) { try { await this.cache.keep(entries.map(function (e) { return e.sha; })); } catch (e) { /* 清理失败不影响使用 */ } }
     return this;
   };
 
@@ -194,7 +287,7 @@ tr.click:hover td{background:var(--chip)}
     });
   };
 
-  Store.prototype.get = function (id) { return this.byId.get(id) || null; };
+  Store.prototype.get = function (id) { return (id && this.byId.get(id)) || null; };
   Store.prototype.list = function (type) {
     var out = [];
     this.byId.forEach(function (r) { if (r.type === type && !r.deleted) out.push(r); });
@@ -216,11 +309,12 @@ tr.click:hover td{background:var(--chip)}
     } else if (rec.type === 'candidate') {
       if (!self.get(rec.project_id)) errs.push('所属项目不存在');
       if (!self.get(rec.expert_id) && !rec._newExpert) errs.push('对应的专家不存在');
-      if (!self.get(rec.vendor_id)) errs.push('缺供应商');
+      if (rec.vendor_id ? !self.get(rec.vendor_id) : !rec.source) errs.push('缺供应商');
       if (rec.multiplier != null && !num(rec.multiplier)) errs.push('倍率必须是大于 0 的数字');
+      if (rec.unit_price != null && !num(rec.unit_price)) errs.push('单价必须是大于 0 的数字');
       if (self.vocab('stage').indexOf(rec.stage) < 0) errs.push('状态「' + rec.stage + '」不在词表里');
     } else if (rec.type === 'interview') {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(rec.date || '')) errs.push('日期格式应为 年-月-日');
+      if (rec.date != null && !/^\d{4}-\d{2}-\d{2}$/.test(rec.date)) errs.push('日期格式应为 年-月-日');
       if (rec.minutes != null && !(Number.isInteger(rec.minutes) && rec.minutes > 0)) errs.push('时长必须是正整数分钟');
       if (rec.multiplier != null && !num(rec.multiplier)) errs.push('倍率必须是大于 0 的数字');
     } else if (rec.type === 'user') {
@@ -229,22 +323,24 @@ tr.click:hover td{background:var(--chip)}
     return errs;
   };
 
-  // 哪些信息还缺，需要人来补
+  // 哪些信息还缺、而且只有人能补。能从费率表或文字里推出来的不算。
   Store.prototype.missing = function (rec) {
-    var out = [];
-    if (rec.type === 'expert' && rec.function == null) out.push('职能');
-    if (rec.type === 'candidate' && rec.multiplier == null) out.push('倍率');
-    if (rec.type === 'interview' && rec.minutes == null) out.push('时长');
-    if (rec.type === 'interview' && rec.multiplier == null) out.push('倍率');
+    var out = [], fresh = rec.created_by !== IMPORTED;
+    if (rec.type === 'candidate' && fresh && rec.multiplier == null && rec.quoted_price == null) out.push('倍率');
+    if (rec.type === 'interview' && rec.kind !== '不收费') {
+      if (rec.minutes == null) out.push('时长');
+      if (rec.multiplier == null) out.push('倍率');
+      if (rec.date == null && fresh) out.push('日期');
+    }
     return out;
   };
 
   // 访谈的计费时长和应付金额一律由这里算，不接受手填
   Store.prototype.price = function (iv) {
     var vendor = this.get(iv.vendor_id);
-    if (!vendor) return { unit_price: null, billable_hours: null, amount: null };
-    var unit = unitPriceOn(vendor, iv.date, !!iv.overseas);
-    var hours = billableHours(iv.minutes, vendor.rule);
+    var unit = iv.unit_price != null ? iv.unit_price : (vendor ? unitPriceOn(vendor, iv.date, !!iv.overseas) : null);
+    var hours = vendor ? billableHours(iv.minutes, vendor.rule) : null;
+    if (iv.kind === '不收费') return { unit_price: unit, billable_hours: hours, amount: 0 };
     var amount = (unit != null && hours != null && iv.multiplier != null) ? Math.round(unit * iv.multiplier * hours * 100) / 100 : null;
     return { unit_price: unit, billable_hours: hours, amount: amount };
   };
@@ -332,7 +428,7 @@ tr.click:hover td{background:var(--chip)}
   };
 
   root.EDCore = { Store: Store, ApiError: ApiError, pathFor: pathFor, billableHours: billableHours, unitPriceOn: unitPriceOn,
-    newId: newId, b64encode: b64encode, b64decode: b64decode, MAX_FILE_BYTES: MAX_FILE_BYTES };
+    newId: newId, b64encode: b64encode, b64decode: b64decode, MAX_FILE_BYTES: MAX_FILE_BYTES, IMPORTED: IMPORTED };
 })(typeof globalThis !== 'undefined' ? globalThis : window);
 </script>
 
@@ -341,10 +437,14 @@ tr.click:hover td{background:var(--chip)}
 (function () {
   'use strict';
   var C = window.EDCore, app = document.getElementById('app');
-  var LS = { token: 'expertdesk.token', user: 'expertdesk.user', repo: 'expertdesk.repo', project: 'expertdesk.project', branch: 'expertdesk.branch' };
-  function branch() { return localStorage.getItem(LS.branch) || 'main'; } // 只有自动测试会改这个值
-  var store = null, state = { project: '', q: '', flash: null, busy: false, loadedAt: 0 };
+  var LS = { token: 'expertdesk.token', user: 'expertdesk.user', repo: 'expertdesk.repo', project: 'expertdesk.project', view: 'expertdesk.view', branch: 'expertdesk.branch' };
+  function branch() { return localStorage.getItem(LS.branch) || 'main'; } // 只有自检脚本会改这个值
+  var store = null, ix = null;
+  var state = { view: 'project', project: '', q: '', flash: null, busy: false, loadedAt: 0, f: {} };
+  var VIEWS = [['project', '项目'], ['library', '专家库'], ['calls', '访谈与费用'], ['vendors', '供应商'], ['todo', '待补']];
+  var STAGE_TONE = { '已访': 'green', '已约': 'blue', '备选': 'amber', '待筛选': 'sky', '拒绝': 'red', '次选': '', '未回复': '', '放弃': '', '未访': 'line' };
 
+  // ---------- 小工具 ----------
   function h(tag, attrs) {
     var el = document.createElement(tag), kids = Array.prototype.slice.call(arguments, 2);
     Object.keys(attrs || {}).forEach(function (k) {
@@ -358,7 +458,7 @@ tr.click:hover td{background:var(--chip)}
     });
     (function add(list) {
       list.forEach(function (c) {
-        if (c == null || c === false) return;
+        if (c == null || c === false || c === '') return;
         if (Array.isArray(c)) add(c); else el.appendChild(c.nodeType ? c : document.createTextNode(String(c)));
       });
     })(kids);
@@ -368,9 +468,85 @@ tr.click:hover td{background:var(--chip)}
     var host = location.hostname || '';
     return /\.github\.io$/.test(host) ? host.split('.')[0] + '/expert-db' : '';
   }
-  function money(n) { return n == null ? '—' : '¥' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+  function today() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function money(n) { return n == null ? '—' : '¥' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 }); }
+  function hrs(n) { return n == null ? '—' : (Math.round(n * 100) / 100) + 'h'; }
+  function sum(list, f) { return list.reduce(function (a, x) { return a + (f(x) || 0); }, 0); }
+  function uniq(list) { return list.filter(function (x, i) { return x != null && x !== '' && list.indexOf(x) === i; }); }
+  function pill(text, tone) { return h('span', { class: 'pill' + (tone ? ' ' + tone : '') }, text); }
+  function stagePill(s) { return pill(s, STAGE_TONE[s]); }
   function flash(kind, text) { state.flash = { kind: kind, text: text }; }
   function mount(node) { app.replaceChildren(node); }
+  function options(list, value, blank) {
+    return (blank != null ? [h('option', { value: '' }, blank)] : []).concat(list.map(function (o) {
+      var v = typeof o === 'string' ? o : o.value, label = typeof o === 'string' ? o : o.label;
+      return h('option', { value: v, selected: v === value }, label);
+    }));
+  }
+  function numOrNull(s) { s = String(s).trim(); return s === '' ? null : Number(s); }
+  function when(r) { return String(r.updated_at || '').slice(0, 16).replace('T', ' '); }
+  function expertName(e) { return e ? e.company + (e.region ? '（' + e.region + '）' : '') + ' · ' + e.title : '（未知专家）'; }
+
+  // 本机长期缓存：文件内容按哈希存起来，内容没变就不再下载
+  function blobCache() {
+    if (!window.indexedDB) return null;
+    var dbp = new Promise(function (res, rej) {
+      var rq = window.indexedDB.open('expertdesk', 1);
+      rq.onupgradeneeded = function () { rq.result.createObjectStore('blobs'); };
+      rq.onsuccess = function () { res(rq.result); };
+      rq.onerror = function () { rej(rq.error); };
+    });
+    function tx(mode, fn) {
+      return dbp.then(function (db) {
+        return new Promise(function (res, rej) {
+          var t = db.transaction('blobs', mode), out = fn(t.objectStore('blobs'));
+          t.oncomplete = function () { res(out && out.result); };
+          t.onerror = function () { rej(t.error); };
+        });
+      });
+    }
+    return {
+      get: function (sha) { return tx('readonly', function (s) { return s.get(sha); }); },
+      set: function (sha, text) { return tx('readwrite', function (s) { return s.put(text, sha); }); },
+      keep: function (shas) {
+        return tx('readwrite', function (s) {
+          var rq = s.getAllKeys();
+          rq.onsuccess = function () { rq.result.forEach(function (k) { if (shas.indexOf(k) < 0) s.delete(k); }); };
+        });
+      }
+    };
+  }
+  function makeStore(repo, token) {
+    return new C.Store({ owner: repo.split('/')[0], repo: repo.split('/')[1], token: token, branch: branch(), cache: blobCache() });
+  }
+
+  // ---------- 派生数据：每次读取或保存后重算一遍 ----------
+  function buildIndex() {
+    var o = { candsByExpert: new Map(), ivsByExpert: new Map(), candsByProject: new Map(), ivsByProject: new Map(), ivsByCand: new Map(), todos: [] };
+    function push(map, key, v) { if (!map.has(key)) map.set(key, []); map.get(key).push(v); }
+    store.list('candidate').forEach(function (c) { push(o.candsByExpert, c.expert_id, c); push(o.candsByProject, c.project_id, c); });
+    store.list('interview').forEach(function (i) {
+      i._p = store.price(i);
+      push(o.ivsByExpert, i.expert_id, i); push(o.ivsByProject, i.project_id, i); if (i.candidate_id) push(o.ivsByCand, i.candidate_id, i);
+    });
+    o.projects = store.list('project').sort(function (a, b) { return (a.order || 0) - (b.order || 0) || (a.created_at < b.created_at ? -1 : 1); });
+    o.vendors = store.list('vendor').sort(function (a, b) { return (a.status === '在库' ? 0 : 1) - (b.status === '在库' ? 0 : 1) || a.name.localeCompare(b.name, 'zh'); });
+    store.byId.forEach(function (r) {
+      if (r.deleted) return;
+      var miss = store.missing(r);
+      if (miss.length) o.todos.push({ rec: r, miss: miss, who: r.created_by, project: store.get(r.project_id), expert: store.get(r.expert_id) });
+    });
+    return o;
+  }
+  function quote(c) {
+    var v = store.get(c.vendor_id);
+    var unit = c.unit_price != null ? c.unit_price : (v ? C.unitPriceOn(v, today(), !!c.overseas) : null);
+    if (unit != null && c.multiplier != null) return { unit: unit, mult: c.multiplier, perHour: unit * c.multiplier };
+    if (c.quoted_price != null) return { unit: unit, mult: null, perHour: c.quoted_price };
+    return { unit: unit, mult: null, perHour: null };
+  }
+  function vendorName(id) { var v = store.get(id); return v ? v.name : '未填供应商'; }
+  function match(q, parts) { return !q || parts.join(' ').toLowerCase().indexOf(q) >= 0; }
 
   // ---------- 首次设置 ----------
   function showSetup(error) {
@@ -382,22 +558,19 @@ tr.click:hover td{background:var(--chip)}
       if (!t || !/^[^/\s]+\/[^/\s]+$/.test(r)) return showSetup('请填写令牌，仓库写成「账号/仓库」');
       go.disabled = true; go.textContent = '连接中…';
       try {
-        var s = new C.Store({ owner: r.split('/')[0], repo: r.split('/')[1], token: t, branch: branch() });
+        var s = makeStore(r, t);
         await s.loadAll();
         localStorage.setItem(LS.token, t); localStorage.setItem(LS.repo, r);
         store = s; state.loadedAt = Date.now();
-        localStorage.getItem(LS.user) ? enter() : showWho();
+        enterOrAsk();
       } catch (e) { showSetup(e.message); }
     }
-    mount(h('div', { class: 'setup' },
-      h('div', { class: 'panel' },
-        h('h2', {}, '连接专家库'),
-        error ? h('div', { class: 'msg err' }, error) : null,
-        h('p', { class: 'muted' }, '这个页面本身不含任何数据。填入令牌后，数据直接从 GitHub 的私有仓库读取，只保存在你这台电脑的浏览器里。'),
-        h('div', { class: 'form' },
-          h('label', { for: 'f-token' }, '令牌'), token,
-          h('label', { for: 'f-repo' }, '数据仓库'), repo),
-        h('div', { class: 'actions' }, go))));
+    mount(h('div', { class: 'setup' }, h('div', { class: 'card' },
+      h('h1', {}, '连接专家库'),
+      h('p', { class: 'muted', style: 'margin-bottom:16px' }, '这个页面本身不含任何数据。填入令牌后，数据直接从 GitHub 的私有仓库读取，令牌只保存在你这台电脑的浏览器里。'),
+      error ? h('div', { class: 'msg err' }, error) : null,
+      h('div', { class: 'form' }, h('label', { for: 'f-token' }, '令牌'), token, h('label', { for: 'f-repo' }, '数据仓库'), repo),
+      h('div', { class: 'actions' }, go))));
   }
 
   function showWho() {
@@ -406,7 +579,7 @@ tr.click:hover td{background:var(--chip)}
     var name = h('input', { type: 'text', id: 'f-name', placeholder: '你的姓名' });
     var err = h('div', {});
     async function ok() {
-      var n = sel.value === '+' ? name.value.trim() : sel.value;
+      var n = sel.value === '+' || !users.length ? name.value.trim() : sel.value;
       if (!n) { err.replaceChildren(h('div', { class: 'msg err' }, '请选择或填写姓名')); return; }
       try {
         store.user = n;
@@ -414,209 +587,484 @@ tr.click:hover td{background:var(--chip)}
         localStorage.setItem(LS.user, n); enter();
       } catch (e) { err.replaceChildren(h('div', { class: 'msg err' }, e.message)); }
     }
-    mount(h('div', { class: 'setup' }, h('div', { class: 'panel' },
-      h('h2', {}, '你是谁'), err,
-      h('p', { class: 'muted' }, '你录入和修改的内容会记上这个名字，别人有疑问时知道该找谁。'),
-      h('div', { class: 'form' }, h('label', { for: 'f-who' }, '成员'), sel, h('label', { for: 'f-name' }, '新成员姓名'), name),
+    mount(h('div', { class: 'setup' }, h('div', { class: 'card' },
+      h('h1', {}, '你是谁'),
+      h('p', { class: 'muted', style: 'margin-bottom:16px' }, '你录入和修改的内容会记上这个名字，别人有疑问时知道该找谁。'), err,
+      h('div', { class: 'form' }, users.length ? [h('label', { for: 'f-who' }, '成员'), sel] : null, h('label', { for: 'f-name' }, users.length ? '新成员姓名' : '你的姓名'), name),
       h('div', { class: 'actions' }, h('button', { class: 'btn primary', id: 'f-who-ok', onclick: ok }, '进入')))));
   }
+  function enterOrAsk() {
+    var u = localStorage.getItem(LS.user);
+    if (u && store.list('user').some(function (x) { return x.name === u; })) enter(); else showWho();
+  }
 
-  // ---------- 主界面 ----------
+  // ---------- 主界面骨架 ----------
   function enter() {
     store.user = localStorage.getItem(LS.user) || '';
-    var projects = store.list('project');
+    ix = buildIndex();
     var saved = localStorage.getItem(LS.project);
-    state.project = projects.some(function (p) { return p.id === saved; }) ? saved : (projects[0] ? projects[0].id : '');
+    state.project = ix.projects.some(function (p) { return p.id === saved; }) ? saved : (ix.projects[0] ? ix.projects[0].id : '');
+    var v = localStorage.getItem(LS.view);
+    state.view = VIEWS.some(function (x) { return x[0] === v; }) ? v : 'project';
     render();
   }
+  function go(view) { state.view = view; state.q = ''; state.f = {}; localStorage.setItem(LS.view, view); render(); }
 
   async function refresh(silent) {
     if (state.busy) return;
     state.busy = true;
     try { await store.loadAll(); state.loadedAt = Date.now(); if (!silent) flash('ok', '已读取最新数据'); }
     catch (e) {
-      if (e.status === 401) { state.busy = false; return showSetup(e.message); }
+      state.busy = false;
+      if (e.status === 401) return showSetup(e.message);
       flash('err', '读取失败：' + e.message);
     }
-    state.busy = false; render();
+    state.busy = false; ix = buildIndex(); render();
   }
-
-  function todos() {
-    var out = [];
-    store.byId.forEach(function (r) {
-      if (r.deleted) return;
-      var miss = store.missing(r);
-      if (!miss.length) return;
-      var expert = r.type === 'expert' ? r : store.get(r.expert_id), project = store.get(r.project_id);
-      out.push({ rec: r, miss: miss, who: r.created_by,
-        label: (expert ? expert.company + ' · ' + expert.title : '（未知专家）') + (r.type === 'interview' ? '，' + r.date + ' 的访谈' : '') + (project ? '（' + project.name + '）' : '') });
-    });
-    return out;
-  }
-
-  function render() {
-    var projects = store.list('project');
-    var ivs = store.list('interview').filter(function (i) { return i.project_id === state.project; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
-    var all = todos(), mine = all.filter(function (t) { return t.who === store.user; });
-
-    var top = h('div', { class: 'bar' },
-      h('h1', {}, '专家库'),
-      h('select', { id: 'project', 'aria-label': '项目', onchange: function (e) { state.project = e.target.value; localStorage.setItem(LS.project, state.project); render(); } },
-        projects.map(function (p) { return h('option', { value: p.id, selected: p.id === state.project }, p.name); })),
-      h('input', { type: 'text', id: 'q', placeholder: '搜公司、职位、供应商、录入人', value: state.q, 'aria-label': '搜索', oninput: function (e) { state.q = e.target.value; renderTable(); } }),
-      h('span', { class: 'grow' }),
-      h('button', { class: 'btn', id: 'refresh', onclick: function () { return refresh(false); } }, '刷新'),
-      h('button', { class: 'btn primary', id: 'add', onclick: function () { editCandidate(null); } }, '新增专家'),
-      h('span', { class: 'muted small' }, store.user),
-      h('button', { class: 'linkbtn small', id: 'logout', onclick: logout }, '退出'));
-
-    var msg = state.flash ? h('div', { class: 'msg ' + state.flash.kind, id: 'flash' }, state.flash.text) : null;
-    state.flash = null;
-
-    var todo = h('div', { class: 'panel todo', id: 'todo' },
-      h('h2', {}, '待补：你 ' + mine.length + ' 条，全组 ' + all.length + ' 条'),
-      all.length ? h('ul', {}, all.map(function (t) {
-        return h('li', {}, h('button', { class: 'linkbtn', onclick: function () { t.rec.type === 'interview' ? editInterview(t.rec) : editCandidate(t.rec.type === 'candidate' ? t.rec : null, t.rec.type === 'expert' ? t.rec : null); } }, t.label),
-          ' 缺 ', h('span', { class: 'need' }, t.miss.join('、')), h('span', { class: 'muted small' }, ' · 录入人 ' + t.who));
-      })) : h('div', { class: 'muted' }, '没有缺失的信息。'));
-
-    var tableHost = h('div', { id: 'table-host' });
-    function renderTable() {
-      var qq = state.q.trim().toLowerCase();
-      var rows = store.list('candidate').filter(function (c) { return c.project_id === state.project; }).filter(function (c) {
-        if (!qq) return true;
-        var e = store.get(c.expert_id) || {}, v = store.get(c.vendor_id) || {};
-        return [e.company, e.title, e.function, v.name, c.stage, c.created_by].join(' ').toLowerCase().indexOf(qq) >= 0;
-      });
-      tableHost.replaceChildren(h('table', { id: 'cands' },
-        h('thead', {}, h('tr', {}, h('th', {}, '公司'), h('th', {}, '职位'), h('th', { class: 'hide-sm' }, '职能'), h('th', {}, '供应商'), h('th', { class: 'num' }, '倍率'), h('th', { class: 'num' }, '每小时'), h('th', {}, '状态'), h('th', { class: 'hide-sm' }, '录入人'))),
-        h('tbody', {}, rows.length ? rows.map(function (c) {
-          var e = store.get(c.expert_id) || {}, v = store.get(c.vendor_id);
-          var unit = v ? C.unitPriceOn(v, new Date().toISOString().slice(0, 10), false) : null;
-          return h('tr', { class: 'click', 'data-id': c.id, tabindex: '0', onclick: function () { editCandidate(c); }, onkeydown: function (ev) { if (ev.key === 'Enter') editCandidate(c); } },
-            h('td', {}, e.company || '—'), h('td', {}, e.title || '—'),
-            h('td', { class: 'hide-sm' }, e.function ? h('span', { class: 'chip' }, e.function) : h('span', { class: 'need' }, '待补')),
-            h('td', {}, v ? v.name : '—'),
-            h('td', { class: 'num' }, c.multiplier == null ? h('span', { class: 'need' }, '待补') : c.multiplier + 'x'),
-            h('td', { class: 'num' }, c.multiplier == null || unit == null ? '—' : money(unit * c.multiplier)),
-            h('td', {}, h('span', { class: 'chip' }, c.stage)),
-            h('td', { class: 'hide-sm muted' }, c.created_by));
-        }) : h('tr', {}, h('td', { colspan: '8', class: 'muted' }, '这个项目下还没有专家。')))));
-    }
-    renderTable();
-
-    var ivTable = h('table', { id: 'ivs' },
-      h('thead', {}, h('tr', {}, h('th', {}, '日期'), h('th', {}, '专家'), h('th', { class: 'num' }, '实际'), h('th', { class: 'num' }, '计费'), h('th', { class: 'num' }, '应付'), h('th', { class: 'hide-sm' }, '录入人'))),
-      h('tbody', {}, ivs.length ? ivs.map(function (i) {
-        var e = store.get(i.expert_id) || {}, p = store.price(i);
-        return h('tr', { class: 'click', 'data-id': i.id, tabindex: '0', onclick: function () { editInterview(i); }, onkeydown: function (ev) { if (ev.key === 'Enter') editInterview(i); } },
-          h('td', {}, i.date), h('td', {}, (e.company || '') + ' · ' + (e.title || '')),
-          h('td', { class: 'num' }, i.minutes == null ? h('span', { class: 'need' }, '待补') : i.minutes + ' 分钟'),
-          h('td', { class: 'num' }, p.billable_hours == null ? '—' : p.billable_hours + 'h'),
-          h('td', { class: 'num' }, money(p.amount)), h('td', { class: 'hide-sm muted' }, i.created_by));
-      }) : h('tr', {}, h('td', { colspan: '6', class: 'muted' }, '还没有访谈记录。'))));
-
-    mount(h('div', {}, top, msg, todo,
-      h('div', { class: 'panel' }, h('h2', {}, '候选专家'), tableHost),
-      h('div', { class: 'panel' }, h('h2', {}, '访谈'), ivTable),
-      h('p', { class: 'muted small' }, '数据读取于 ' + new Date(state.loadedAt).toLocaleTimeString() + '，共 ' + store.byId.size + ' 条记录。')));
-  }
-
   function logout() {
-    [LS.token, LS.user, LS.project].forEach(function (k) { localStorage.removeItem(k); });
+    [LS.token, LS.user, LS.project, LS.view].forEach(function (k) { localStorage.removeItem(k); });
     store = null; showSetup();
   }
 
-  // ---------- 编辑 ----------
-  function dialog(title, body, onSave) {
-    var err = h('div', { id: 'dlg-msg' });
-    var save = h('button', { class: 'btn primary', id: 'dlg-save' }, '保存');
-    var ov = h('div', { class: 'overlay', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
-      h('div', { class: 'dialog' }, h('h2', {}, title), err, body,
-        h('div', { class: 'actions' }, h('button', { class: 'btn', id: 'dlg-cancel', onclick: close }, '取消'), save)));
-    function close() { ov.remove(); }
-    save.addEventListener('click', async function () {
+  var tableHost = null, renderRows = null;
+  function render() {
+    ix = ix || buildIndex();
+    var mine = ix.todos.filter(function (t) { return t.who === store.user; }).length;
+    var p = store.get(state.project);
+    var side = h('aside', { class: 'side' },
+      h('div', { class: 'brand' }, '专家库', h('small', {}, 'EXPERT DESK')),
+      h('nav', { class: 'nav', 'aria-label': '导航' }, VIEWS.map(function (v) {
+        return h('button', { id: 'nav-' + v[0], class: state.view === v[0] ? 'on' : '', onclick: function () { go(v[0]); } }, v[1],
+          v[0] === 'todo' && ix.todos.length ? h('span', { class: 'badge', title: '你 ' + mine + ' 条，全组 ' + ix.todos.length + ' 条' }, ix.todos.length) : null);
+      })),
+      h('div', { class: 'foot' }, h('b', {}, store.user), h('br', {}), '读取于 ' + new Date(state.loadedAt).toLocaleTimeString(), h('br', {}),
+        h('button', { class: 'link', id: 'logout', onclick: logout }, '退出并清除令牌')));
+    var title = VIEWS.filter(function (v) { return v[0] === state.view; })[0][1];
+    var top = h('header', { class: 'top' },
+      h('div', { class: 'crumb' }, '专家库 / ', h('b', {}, state.view === 'project' && p ? p.name : title)),
+      h('input', { type: 'text', id: 'q', placeholder: '搜索公司、职位、背景、供应商…', value: state.q, 'aria-label': '搜索', oninput: function (e) { state.q = e.target.value; if (renderRows) renderRows(); } }),
+      h('button', { class: 'btn', id: 'refresh', onclick: function () { return refresh(false); } }, '刷新'),
+      h('button', { class: 'btn primary', id: 'add', onclick: function () { addExpert(); } }, '新增专家'));
+    var msg = state.flash ? h('div', { class: 'msg ' + state.flash.kind, id: 'flash' }, state.flash.text) : null;
+    state.flash = null; renderRows = null;
+    var body = { project: viewProject, library: viewLibrary, calls: viewCalls, vendors: viewVendors, todo: viewTodo }[state.view]();
+    mount(h('div', {}, side, h('div', { class: 'shell' }, top, h('main', { class: 'main' }, msg, body))));
+  }
+  function stats(list) {
+    return h('div', { class: 'stats' }, list.map(function (s) {
+      return h('div', { class: 'stat' + (s.warn ? ' warn' : '') }, h('span', {}, s.label), h('b', {}, s.value), h('small', {}, s.sub || ' '));
+    }));
+  }
+  function sel(id, key, list, blank) {
+    return h('select', { id: id, 'aria-label': blank, onchange: function (e) { state.f[key] = e.target.value; if (renderRows) renderRows(); } }, options(list, state.f[key] || '', blank));
+  }
+  function table(id, heads, rows, emptyText) {
+    return h('div', { class: 'panel' }, h('div', { class: 'tw' }, h('table', { id: id },
+      h('thead', {}, h('tr', {}, heads.map(function (x) { return h('th', { class: x.r ? 'r' : (x.cls || ''), style: x.w ? 'width:' + x.w : null }, x.t); }))),
+      h('tbody', {}, rows.length ? rows : h('tr', {}, h('td', { colspan: String(heads.length), class: 'empty' }, emptyText))))));
+  }
+  function clickRow(attrs, fn, cells) {
+    return h('tr', Object.assign({ class: 'click', tabindex: '0', onclick: fn, onkeydown: function (ev) { if (ev.key === 'Enter') fn(); } }, attrs), cells);
+  }
+  function expertCell(e, c) {
+    return h('td', {}, h('div', { class: 't1' }, e ? e.title : '（未知专家）'),
+      h('div', { class: 't2' }, e ? e.company + (e.region ? ' · ' + e.region : '') : ''),
+      e ? h('div', { class: 'tags' }, e.function ? pill(e.function, 'blue') : null, e.status && e.status !== '可用' ? pill(e.status, 'red') : null,
+        (e.topics || []).slice(0, 3).map(function (t) { return pill(t, 'line'); })) : null,
+      c && c.title_seen ? h('div', { class: 't2' }, '该渠道写作：' + c.title_seen) : null);
+  }
+  function quoteCell(c) {
+    var qv = quote(c);
+    return h('td', {}, h('div', { class: 't1' }, vendorName(c.vendor_id) + (c.overseas ? '（海外）' : '')),
+      qv.perHour != null ? h('div', { class: 'money' }, money(qv.perHour) + '/h') : h('div', { class: 'faint' }, '未报价'),
+      qv.mult != null ? h('div', { class: 't2 num' }, money(qv.unit) + ' × ' + qv.mult) : null);
+  }
+  function ivLine(i) {
+    return (i.date || i.date_note || '日期未记') + ' · ' + (i.minutes == null ? '时长待补' : i.minutes + ' 分钟') + (i._p.amount != null ? ' · ' + money(i._p.amount) : '');
+  }
+
+  // ---------- 项目 ----------
+  function viewProject() {
+    var p = store.get(state.project);
+    if (!p) return h('div', { class: 'panel empty' }, '还没有项目。');
+    var cands = ix.candsByProject.get(p.id) || [], ivs = ix.ivsByProject.get(p.id) || [];
+    var visited = uniq(ivs.map(function (i) { return i.expert_id; })).length;
+    var todo = ix.todos.filter(function (t) { return t.project && t.project.id === p.id; }).length;
+    var count = h('span', { class: 'count' });
+    tableHost = h('div', { id: 'table-host' });
+    renderRows = function () {
+      var q = state.q.trim().toLowerCase(), f = state.f;
+      var rows = cands.filter(function (c) {
+        var e = store.get(c.expert_id) || {};
+        return (!f.stage || c.stage === f.stage) && (!f.vendor || c.vendor_id === f.vendor) && (!f.fn || e.function === f.fn) &&
+          match(q, [e.company, e.region, e.title, e.function, (e.topics || []).join(' '), e.background, vendorName(c.vendor_id), c.stage, c.status_note, c.tq, c.created_by]);
+      }).sort(function (a, b) { return ((a.source && a.source.row) || 1e9) - ((b.source && b.source.row) || 1e9) || (a.created_at < b.created_at ? -1 : 1); });
+      var groups = [], seen = {};
+      rows.forEach(function (c) { var k = (store.get(c.expert_id) || {}).company || '未填公司'; if (!seen[k]) { seen[k] = []; groups.push([k, seen[k]]); } seen[k].push(c); });
+      var trs = [];
+      groups.forEach(function (g) {
+        trs.push(h('tr', { class: 'group' }, h('td', { colspan: '5' }, g[0], h('span', {}, g[1].length + ' 位'))));
+        g[1].forEach(function (c) {
+          var e = store.get(c.expert_id), ci = ix.ivsByCand.get(c.id) || [];
+          trs.push(clickRow({ 'data-id': c.id }, function () { openDetail(c.expert_id); }, [
+            expertCell(e, c), quoteCell(c),
+            h('td', {}, c.tq ? h('div', { class: 'clamp' }, c.tq) : h('span', { class: 'faint' }, '—')),
+            h('td', {}, stagePill(c.stage), c.status_note ? h('div', { class: 't2 clamp two' }, c.status_note) : null, c.time_note ? h('div', { class: 't2 clamp two' }, '可约：' + c.time_note) : null),
+            h('td', {}, ci.length ? ci.map(function (i) { return h('div', { class: i.minutes == null ? 'need' : 'num' }, ivLine(i)); }) : h('span', { class: 'faint' }, '—'), h('div', { class: 't2' }, c.created_by))]));
+        });
+      });
+      count.textContent = '显示 ' + rows.length + ' / ' + cands.length + ' 位';
+      tableHost.replaceChildren(table('cands', [{ t: '专家', w: '24%' }, { t: '供应商 · 报价', w: '15%' }, { t: 'TQ 反馈' }, { t: '状态', w: '17%' }, { t: '访谈 · 录入人', w: '17%' }], trs, '这个项目下没有符合条件的专家。'));
+    };
+    renderRows();
+    var stageList = store.vocab('stage').map(function (s) { var k = cands.filter(function (c) { return c.stage === s; }).length; return { value: s, label: s + '（' + k + '）' }; }).filter(function (o) { return !/（0）/.test(o.label); });
+    var vendorList = uniq(cands.map(function (c) { return c.vendor_id; })).map(function (id) { return { value: id, label: vendorName(id) }; });
+    var fnList = uniq(cands.map(function (c) { return (store.get(c.expert_id) || {}).function; }));
+    return h('div', {},
+      h('div', { class: 'head' },
+        h('div', {}, h('h1', {}, p.name, ' ', pill(p.status || '进行中', p.status === '进行中' ? 'green' : 'line')), h('p', {}, cands.length + ' 位候选专家' + (p.last_interview ? '，最近一次访谈 ' + p.last_interview : ''))),
+        h('div', { class: 'tools' }, h('label', { for: 'project', class: 'muted small' }, '项目'),
+          h('select', { id: 'project', onchange: function (e) { state.project = e.target.value; state.f = {}; localStorage.setItem(LS.project, state.project); render(); } },
+            ix.projects.map(function (x) { return h('option', { value: x.id, selected: x.id === p.id }, x.name + (x.status === '进行中' ? ' · 进行中' : '')); })))),
+      stats([
+        { label: '候选专家', value: cands.length, sub: '待筛选 ' + cands.filter(function (c) { return c.stage === '待筛选'; }).length + ' · 备选 ' + cands.filter(function (c) { return c.stage === '备选'; }).length },
+        { label: '已访谈', value: visited + ' 位 / ' + ivs.length + ' 场', sub: '已约 ' + cands.filter(function (c) { return c.stage === '已约'; }).length + ' 位' },
+        { label: '测算费用', value: money(sum(ivs, function (i) { return i._p.amount; })), sub: '计费 ' + hrs(sum(ivs, function (i) { return i._p.billable_hours; })) + '，按规则测算' },
+        { label: '待补信息', value: todo + ' 条', sub: todo ? '时长或倍率缺失，金额算不出' : '都齐了', warn: todo > 0 }]),
+      h('div', { class: 'filters' }, sel('f-stage', 'stage', stageList, '全部状态'), sel('f-vendor', 'vendor', vendorList, '全部供应商'), sel('f-fn', 'fn', fnList, '全部职能'), count),
+      tableHost);
+  }
+
+  // ---------- 专家库 ----------
+  function viewLibrary() {
+    var experts = store.list('expert');
+    var rowsData = experts.map(function (e) {
+      var cs = ix.candsByExpert.get(e.id) || [], is = ix.ivsByExpert.get(e.id) || [];
+      var prices = cs.map(function (c) { var qv = quote(c); return { v: vendorName(c.vendor_id), p: qv.perHour }; }).filter(function (x) { return x.p != null; });
+      var best = prices.slice().sort(function (a, b) { return a.p - b.p; })[0];
+      return { e: e, cs: cs, is: is, best: best, vendors: uniq(cs.map(function (c) { return vendorName(c.vendor_id); })),
+        last: is.map(function (i) { return i.date || ''; }).sort().pop() || '', hours: sum(is, function (i) { return i._p.billable_hours; }) };
+    });
+    var count = h('span', { class: 'count' });
+    tableHost = h('div', { id: 'table-host' });
+    renderRows = function () {
+      var q = state.q.trim().toLowerCase(), f = state.f;
+      var rows = rowsData.filter(function (r) {
+        return (!f.company || r.e.company === f.company) && (!f.fn || r.e.function === f.fn) && (!f.seen || (f.seen === 'yes' ? r.is.length > 0 : r.is.length === 0)) &&
+          match(q, [r.e.company, r.e.region, r.e.title, r.e.function, r.e.function_detail, (r.e.topics || []).join(' '), r.e.background, r.vendors.join(' '), r.cs.map(function (c) { return c.tq + ' ' + c.status_note; }).join(' ')]);
+      }).sort(function (a, b) { return b.is.length - a.is.length || b.cs.length - a.cs.length || a.e.company.localeCompare(b.e.company, 'zh'); });
+      count.textContent = '显示 ' + rows.length + ' / ' + experts.length + ' 位';
+      tableHost.replaceChildren(table('experts', [{ t: '专家', w: '27%' }, { t: '参与项目' }, { t: '渠道 · 最低报价', w: '17%' }, { t: '访谈', w: '15%' }], rows.slice(0, 300).map(function (r) {
+        return clickRow({ 'data-id': r.e.id }, function () { openDetail(r.e.id); }, [
+          expertCell(r.e),
+          h('td', {}, r.cs.map(function (c) { var pj = store.get(c.project_id); return pill((pj ? pj.name : '?') + ' · ' + c.stage, STAGE_TONE[c.stage]); })),
+          h('td', {}, h('div', { class: 't1' }, r.vendors.join('、') || '—'), r.best ? h('div', { class: 't2 num' }, '最低 ' + money(r.best.p) + '/h · ' + r.best.v) : null),
+          h('td', {}, r.is.length ? [h('div', { class: 't1 num' }, r.is.length + ' 场 · 计费 ' + hrs(r.hours)), h('div', { class: 't2' }, r.last ? '最近 ' + r.last : '日期未记')] : h('span', { class: 'faint' }, '没聊过'))]);
+      }), '没有符合条件的专家。'));
+      if (rows.length > 300) count.textContent += '（只列出前 300 位，请缩小范围）';
+    };
+    renderRows();
+    var companies = uniq(experts.map(function (e) { return e.company; })).map(function (c) { return { value: c, label: c + '（' + experts.filter(function (e) { return e.company === c; }).length + '）' }; })
+      .sort(function (a, b) { return parseInt(b.label.split('（').pop(), 10) - parseInt(a.label.split('（').pop(), 10); });
+    return h('div', {},
+      h('div', { class: 'head' }, h('div', {}, h('h1', {}, '专家库'), h('p', {}, '所有项目里出现过的专家，同一个人只列一次。新项目启动时先在这里找。'))),
+      stats([
+        { label: '专家', value: experts.length, sub: '来自 ' + uniq(experts.map(function (e) { return e.company; })).length + ' 家公司' },
+        { label: '聊过的', value: rowsData.filter(function (r) { return r.is.length; }).length + ' 位', sub: '共 ' + store.list('interview').length + ' 场访谈' },
+        { label: '多个项目用过', value: rowsData.filter(function (r) { return uniq(r.cs.map(function (c) { return c.project_id; })).length > 1; }).length + ' 位', sub: '出现在 2 个以上项目' },
+        { label: '多渠道报价', value: rowsData.filter(function (r) { return r.vendors.length > 1; }).length + ' 位', sub: '可以比价' }]),
+      h('div', { class: 'filters' }, sel('f-company', 'company', companies, '全部公司'), sel('f-fn', 'fn', store.vocab('function'), '全部职能'),
+        sel('f-seen', 'seen', [{ value: 'yes', label: '聊过的' }, { value: 'no', label: '没聊过的' }], '是否聊过'), count),
+      tableHost);
+  }
+
+  // ---------- 访谈与费用 ----------
+  function viewCalls() {
+    var all = store.list('interview');
+    var count = h('span', { class: 'count' }), statHost = h('div', {});
+    tableHost = h('div', { id: 'table-host' });
+    renderRows = function () {
+      var q = state.q.trim().toLowerCase(), f = state.f;
+      var rows = all.filter(function (i) {
+        var e = store.get(i.expert_id) || {}, pj = store.get(i.project_id) || {};
+        return (!f.project || i.project_id === f.project) && (!f.month || (i.date || '').slice(0, 7) === f.month) && (!f.gap || store.missing(i).length > 0) &&
+          match(q, [e.company, e.title, pj.name, vendorName(i.vendor_id), i.date, i.created_by]);
+      }).sort(function (a, b) { return (b.date || '') < (a.date || '') ? -1 : 1; });
+      count.textContent = '显示 ' + rows.length + ' / ' + all.length + ' 场';
+      statHost.replaceChildren(stats([
+        { label: '访谈场次', value: rows.length + ' 场', sub: uniq(rows.map(function (i) { return i.expert_id; })).length + ' 位专家' },
+        { label: '计费时长', value: hrs(sum(rows, function (i) { return i._p.billable_hours; })), sub: '实际 ' + Math.round(sum(rows, function (i) { return i.minutes; })) + ' 分钟' },
+        { label: '测算费用', value: money(sum(rows, function (i) { return i._p.amount; })), sub: '单价 × 倍率 × 计费时长' },
+        { label: '缺信息未计入', value: rows.filter(function (i) { return i._p.amount == null; }).length + ' 场', sub: '补齐时长和倍率后自动计入', warn: rows.some(function (i) { return i._p.amount == null; }) }]));
+      tableHost.replaceChildren(table('ivs', [{ t: '日期', w: '11%' }, { t: '专家' }, { t: '项目', w: '11%' }, { t: '供应商', w: '10%' }, { t: '实际', r: 1 }, { t: '计费', r: 1 }, { t: '单价 × 倍率', r: 1 }, { t: '测算应付', r: 1 }, { t: '录入人', cls: 'hide-sm' }], rows.map(function (i) {
+        var e = store.get(i.expert_id), pj = store.get(i.project_id);
+        return clickRow({ 'data-id': i.id }, function () { editInterview(i); }, [
+          h('td', { class: 'num' }, i.date || h('span', { class: 'faint' }, i.date_note || '未记')),
+          h('td', {}, h('div', { class: 't1' }, e ? e.title : '—'), h('div', { class: 't2' }, e ? e.company : '')),
+          h('td', {}, pj ? pj.name : '—'), h('td', {}, vendorName(i.vendor_id)),
+          h('td', { class: 'r num' }, i.minutes == null ? h('span', { class: 'need' }, '待补') : i.minutes + ' 分钟'),
+          h('td', { class: 'r num' }, hrs(i._p.billable_hours)),
+          h('td', { class: 'r num' }, i.multiplier == null ? h('span', { class: 'need' }, '倍率待补') : money(i._p.unit_price) + ' × ' + i.multiplier),
+          h('td', { class: 'r' }, i.kind === '不收费' ? pill('不收费', 'line') : h('span', { class: 'money' }, money(i._p.amount))),
+          h('td', { class: 'hide-sm muted' }, i.created_by)]);
+      }), '没有符合条件的访谈。'));
+    };
+    renderRows();
+    var months = uniq(all.map(function (i) { return (i.date || '').slice(0, 7); })).sort().reverse();
+    var byProject = ix.projects.map(function (pj) {
+      var is = ix.ivsByProject.get(pj.id) || [];
+      return h('tr', {}, h('td', {}, h('span', { class: 't1' }, pj.name)), h('td', { class: 'r num' }, is.length + ' 场'), h('td', { class: 'r num' }, hrs(sum(is, function (i) { return i._p.billable_hours; }))),
+        h('td', { class: 'r' }, h('span', { class: 'money' }, money(sum(is, function (i) { return i._p.amount; })))), h('td', { class: 'r num' }, is.filter(function (i) { return i._p.amount == null; }).length || '—'));
+    });
+    return h('div', {},
+      h('div', { class: 'head' }, h('div', {}, h('h1', {}, '访谈与费用'), h('p', {}, '费用是按费率表和计费规则测算的，以账单为准的对账功能还没做。点一行可以补时长、日期和倍率。'))),
+      statHost,
+      h('div', { class: 'filters' }, sel('f-project', 'project', ix.projects.map(function (x) { return { value: x.id, label: x.name }; }), '全部项目'), sel('f-month', 'month', months, '全部月份'),
+        sel('f-gap', 'gap', [{ value: 'yes', label: '只看缺信息的' }], '全部记录'), count),
+      tableHost,
+      h('div', { class: 'panel' }, h('h2', {}, '按项目汇总'), h('div', { class: 'tw' }, h('table', { id: 'by-project' },
+        h('thead', {}, h('tr', {}, h('th', {}, '项目'), h('th', { class: 'r' }, '场次'), h('th', { class: 'r' }, '计费时长'), h('th', { class: 'r' }, '测算费用'), h('th', { class: 'r' }, '缺信息'))),
+        h('tbody', {}, byProject)))));
+  }
+
+  // ---------- 供应商 ----------
+  function viewVendors() {
+    var q = state.q.trim().toLowerCase();
+    tableHost = h('div', { id: 'table-host' });
+    function ruleText(r) {
+      return r.tiers.map(function (t, i) { return (i ? r.tiers[i - 1].upto + 1 : 0) + '–' + t.upto + ' 分钟计 ' + t.hours + 'h'; }).join('，') + '，之后每 ' + r.step_minutes + ' 分钟累加';
+    }
+    renderRows = function () {
+      q = state.q.trim().toLowerCase();
+      var rows = ix.vendors.filter(function (v) { return match(q, [v.name, v.legal_name, (v.aliases || []).join(' '), v.category]); });
+      tableHost.replaceChildren(table('vendors', [{ t: '供应商', w: '24%' }, { t: '国内 / 海外单价', w: '20%' }, { t: '计费规则' }, { t: '用量', w: '18%' }], rows.map(function (v) {
+        var cur = (v.rates || [])[v.rates.length - 1], old = (v.rates || []).slice(0, -1);
+        var cs = store.list('candidate').filter(function (c) { return c.vendor_id === v.id; }), is = store.list('interview').filter(function (i) { return i.vendor_id === v.id; });
+        return clickRow({ 'data-id': v.id }, function () { vendorDetail(v); }, [
+          h('td', {}, h('div', { class: 't1' }, v.name, ' ', pill(v.status, v.status === '在库' ? 'green' : 'line')), h('div', { class: 't2' }, v.legal_name || (v.aliases || []).join('、'))),
+          h('td', {}, cur ? [h('div', { class: 'money' }, (cur.domestic != null ? money(cur.domestic) : '不接国内') + ' / ' + (cur.overseas != null ? money(cur.overseas) : '—')),
+            old.map(function (o) { return h('div', { class: 't2 num' }, o.from + ' 起曾为 ' + (o.domestic != null ? money(o.domestic) : '—') + ' / ' + (o.overseas != null ? money(o.overseas) : '—')); })] : h('span', { class: 'faint' }, '未登记')),
+          h('td', {}, ruleText(v.rule)),
+          h('td', {}, h('div', { class: 'num' }, cs.length + ' 位候选 · ' + is.length + ' 场访谈'), h('div', { class: 't2 num' }, '测算 ' + money(sum(is, function (i) { return store.price(i).amount; }))))]);
+      }), '没有符合条件的供应商。'));
+    };
+    renderRows();
+    return h('div', {},
+      h('div', { class: 'head' }, h('div', {}, h('h1', {}, '供应商'), h('p', {}, '单价带生效日期：访谈按当天生效的单价测算，之后涨价不会改写已发生的金额。点一行看联系方式和备注。'))),
+      tableHost);
+  }
+  function vendorDetail(v) {
+    openDialog({ title: v.name, wide: false, body: h('div', {},
+      h('div', { class: 'box' }, h('h3', {}, '基本信息'), h('div', {}, v.legal_name || '—'), h('div', { class: 'muted small' }, [v.category, (v.aliases || []).length ? '别名：' + v.aliases.join('、') : ''].filter(Boolean).join(' · '))),
+      h('div', { class: 'box' }, h('h3', {}, '单价版本'), (v.rates || []).length ? v.rates.map(function (r) { return h('div', { class: 'num' }, r.from + ' 起：国内 ' + (r.domestic != null ? money(r.domestic) : '—') + '，海外 ' + (r.overseas != null ? money(r.overseas) : '—')); }) : h('div', { class: 'muted' }, '未登记')),
+      v.contacts ? h('div', { class: 'box' }, h('h3', {}, '联系方式'), h('div', { class: 'pre' }, v.contacts)) : null,
+      v.note ? h('div', { class: 'box' }, h('h3', {}, '备注'), h('div', { class: 'pre' }, v.note)) : null) });
+  }
+
+  // ---------- 待补 ----------
+  function viewTodo() {
+    var groups = {}, order = [];
+    ix.todos.slice().sort(function (a, b) { return (a.who === store.user ? 0 : 1) - (b.who === store.user ? 0 : 1); }).forEach(function (t) {
+      var k = t.who === store.user ? '你录入的' : (t.who === C.IMPORTED ? '历史导入的（' + (t.project ? t.project.name : '') + '）' : t.who + ' 录入的');
+      if (!groups[k]) { groups[k] = []; order.push(k); }
+      groups[k].push(t);
+    });
+    var mine = ix.todos.filter(function (t) { return t.who === store.user; }).length;
+    return h('div', {},
+      h('div', { class: 'head' }, h('div', {}, h('h1', {}, '待补'), h('p', {}, '只列只有人能补的信息：访谈的实际时长、倍率、日期。能从费率表推出来的系统自己补。点一条直接填。'))),
+      h('div', { class: 'panel', id: 'todo' }, h('h2', { style: 'padding-bottom:10px;border-bottom:1px solid var(--line2)' }, '待补：你 ' + mine + ' 条，全组 ' + ix.todos.length + ' 条'),
+        order.length ? order.map(function (k) {
+          return h('div', { class: 'todo-group' }, h('h3', {}, k + ' · ' + groups[k].length + ' 条'), groups[k].map(function (t) {
+            var label = expertName(t.expert) + (t.rec.type === 'interview' ? '，' + (t.rec.date || t.rec.date_note || '日期未记') + ' 的访谈' : '') + (t.project && t.who !== C.IMPORTED ? '（' + t.project.name + '）' : '');
+            return h('div', { class: 'todo-item' }, h('button', { class: 'link', onclick: function () { t.rec.type === 'interview' ? editInterview(t.rec) : editCandidate(t.rec); } }, label),
+              h('span', {}, '缺 ', h('span', { class: 'need' }, t.miss.join('、'))), h('span', { class: 'faint small' }, '录入人 ' + t.who));
+          }));
+        }) : h('div', { class: 'empty' }, '没有缺失的信息。')));
+  }
+
+  // ---------- 弹窗 ----------
+  function closeTop() { var list = document.querySelectorAll('.overlay'); if (list.length) list[list.length - 1].remove(); }
+  function closeAll() { document.querySelectorAll('.overlay').forEach(function (o) { o.remove(); }); }
+  function openDialog(o) {
+    var err = h('div', { id: o.onSave ? 'dlg-msg' : null });
+    var save = o.onSave ? h('button', { class: 'btn primary', id: 'dlg-save' }, o.saveText || '保存') : null;
+    var ov = h('div', { class: 'overlay', role: 'dialog', 'aria-modal': 'true', 'aria-label': o.title, id: o.id || null },
+      h('div', { class: 'dialog' + (o.wide ? ' wide' : '') },
+        h('div', { class: 'dhead' }, h('div', {}, h('h2', {}, o.title), o.sub || null), h('button', { class: 'x', 'aria-label': '关闭', onclick: function () { ov.remove(); } }, '×')),
+        h('div', { class: 'dbody' }, err, o.body),
+        (save || o.actions) ? h('div', { class: 'dfoot' }, o.actions || null, save ? h('button', { class: 'btn', id: 'dlg-cancel', onclick: function () { ov.remove(); } }, '取消') : null, save) : null));
+    if (save) save.addEventListener('click', async function () {
       save.disabled = true; save.textContent = '保存中…';
       try {
-        var res = await onSave();
+        var res = await o.onSave();
         if (res && res.conflicts && res.conflicts.length) {
           err.replaceChildren.apply(err, res.conflicts.map(function (c) {
             return h('div', { class: 'conflict' }, h('b', {}, (c.by || '别人') + ' 刚刚改过这条记录'), '，改到了同一处：' + c.fields.join('、') + '。',
               h('div', { class: 'small muted' }, '对方现在的内容：' + c.fields.map(function (k) { return k + ' = ' + JSON.stringify(c.theirs[k]); }).join('；')),
               h('div', { class: 'small' }, '再点一次「保存」用你的内容覆盖；点「取消」保留对方的。'));
           }));
-          save.disabled = false; save.textContent = '保存'; return;
+          save.disabled = false; save.textContent = o.saveText || '保存'; return;
         }
-        close();
+        var back = o.after;
+        closeAll(); ix = buildIndex();
         flash(res && res.merged && res.merged.length ? 'info' : 'ok', res && res.merged && res.merged.length ? '已保存，并保留了别人同时做的改动' : '已保存');
         render();
-      } catch (e) { err.replaceChildren(h('div', { class: 'msg err' }, e.message)); save.disabled = false; save.textContent = '保存'; }
+        if (back) back();
+      } catch (e) { err.replaceChildren(h('div', { class: 'msg err' }, e.message)); save.disabled = false; save.textContent = o.saveText || '保存'; }
     });
     document.body.appendChild(ov);
-    var first = ov.querySelector('input,select,textarea'); if (first) first.focus();
+    var first = ov.querySelector('input,select,textarea'); if (first && o.onSave) first.focus();
+    return ov;
   }
-  function opt(list, value, blank) {
-    return (blank ? [h('option', { value: '' }, blank)] : []).concat(list.map(function (o) { return h('option', { value: o.value, selected: o.value === value }, o.label); }));
-  }
-  function numOrNull(s) { s = String(s).trim(); return s === '' ? null : Number(s); }
 
-  function editCandidate(cand, expertOnly) {
-    var isNew = !cand && !expertOnly;
-    var expert = expertOnly || (cand ? store.get(cand.expert_id) : null) || { id: C.newId('e'), type: 'expert', company: '', title: '', function: null, topics: [], status: '可用', background: '' };
-    var c = cand || (expertOnly ? null : { id: C.newId('c'), type: 'candidate', project_id: state.project, expert_id: expert.id, vendor_id: '', multiplier: null, stage: '待筛选', tq: '', comment: '' });
+  // 专家详情：背景、各项目里的报价和反馈、访谈、备注
+  function openDetail(eid) {
+    var e = store.get(eid); if (!e) return;
+    var cs = (ix.candsByExpert.get(eid) || []).slice().sort(function (a, b) { return ((store.get(a.project_id) || {}).order || 0) - ((store.get(b.project_id) || {}).order || 0); });
+    var is = (ix.ivsByExpert.get(eid) || []).slice().sort(function (a, b) { return (b.date || '') < (a.date || '') ? -1 : 1; });
+    var again = function () { openDetail(eid); };
+    var prices = cs.map(function (c) { return { c: c, q: quote(c) }; }).filter(function (x) { return x.q.perHour != null; }).sort(function (a, b) { return a.q.perHour - b.q.perHour; });
+    var cheapest = prices[0];
+    var body = h('div', {},
+      h('div', { class: 'box' }, h('h3', {}, '背景', h('button', { class: 'btn small', id: 'detail-edit-expert', onclick: function () { editExpert(e, again); } }, '修改专家信息')),
+        h('div', { class: 'pre' }, e.background || '还没有背景信息。'),
+        (e.topics || []).length ? h('div', { class: 'tags', style: 'margin-top:8px' }, e.topics.map(function (t) { return pill(t, 'line'); })) : null),
+      h('div', { class: 'box' }, h('h3', {}, '参与的项目 · ' + cs.length + ' 个', uniq(cs.map(function (c) { return vendorName(c.vendor_id); })).length > 1 && cheapest ? h('span', { class: 'muted small' }, '最低报价：' + vendorName(cheapest.c.vendor_id) + ' ' + money(cheapest.q.perHour) + '/h') : null),
+        cs.map(function (c) {
+          var pj = store.get(c.project_id), qv = quote(c);
+          return h('div', { class: 'cand', 'data-cand': c.id },
+            h('div', { class: 'line' }, h('b', { style: 'color:var(--ink)' }, pj ? pj.name : '?'), stagePill(c.stage),
+              h('span', {}, vendorName(c.vendor_id) + (c.overseas ? '（海外）' : '')), qv.perHour != null ? h('span', { class: 'money' }, money(qv.perHour) + '/h') : h('span', { class: 'faint' }, '未报价'),
+              qv.mult != null ? h('span', { class: 'muted small num' }, money(qv.unit) + ' × ' + qv.mult) : null,
+              h('span', { style: 'margin-left:auto;display:flex;gap:6px' },
+                h('button', { class: 'btn small edit-cand', onclick: function () { editCandidate(c, again); } }, '修改'),
+                h('button', { class: 'btn small add-iv', onclick: function () { editInterview(null, c, again); } }, '记录访谈'))),
+            c.status_note ? [h('div', { class: 'label' }, '备注状态'), h('div', { class: 'pre' }, c.status_note)] : null,
+            c.time_note ? [h('div', { class: 'label' }, '可约时间'), h('div', { class: 'pre' }, c.time_note)] : null,
+            c.tq ? [h('div', { class: 'label' }, 'TQ 反馈'), h('div', { class: 'pre' }, c.tq)] : null,
+            c.need ? [h('div', { class: 'label' }, '需求'), h('div', { class: 'pre' }, c.need)] : null,
+            (c.notes || []).length || c.comment || (c.past || []).length ? [h('div', { class: 'label' }, '批注'), h('div', { class: 'pre' }, (c.notes || []).concat(c.comment ? [c.comment] : [], (c.past || []).length ? ['过往访谈：' + c.past.join('；')] : []).join('\n'))] : null,
+            h('div', { class: 'faint small', style: 'margin-top:6px' }, '录入人 ' + c.created_by + (c.updated_by !== c.created_by ? '；最后修改 ' + c.updated_by + ' ' + when(c) : '')));
+        })),
+      h('div', { class: 'box' }, h('h3', {}, '访谈记录 · ' + is.length + ' 场'),
+        is.length ? is.map(function (i) {
+          var pj = store.get(i.project_id);
+          return h('div', { class: 'line', style: 'padding:3px 0' }, h('span', { class: 'num' }, i.date || i.date_note || '日期未记'), pill(pj ? pj.name : '?', 'line'), h('span', {}, vendorName(i.vendor_id)),
+            h('span', { class: i.minutes == null ? 'need' : 'num' }, i.minutes == null ? '时长待补' : i.minutes + ' 分钟，计费 ' + hrs(i._p.billable_hours)),
+            h('span', { class: 'money' }, i.kind === '不收费' ? '不收费' : money(i._p.amount)),
+            h('button', { class: 'btn small edit-iv', style: 'margin-left:auto', onclick: function () { editInterview(i, null, again); } }, '修改'));
+        }) : h('div', { class: 'muted' }, '还没有聊过。')));
+    openDialog({ id: 'detail', wide: true, title: e.title, body: body,
+      sub: h('div', { class: 'tags', style: 'margin-top:6px' }, pill(e.company + (e.region ? ' · ' + e.region : ''), 'blue'), e.function ? pill(e.function_detail || e.function, 'line') : null, pill(e.status || '可用', e.status && e.status !== '可用' ? 'red' : 'green')) });
+  }
+
+  function editExpert(e, after) {
     var f = {
-      company: h('input', { type: 'text', id: 'e-company', value: expert.company }),
-      title: h('input', { type: 'text', id: 'e-title', value: expert.title }),
-      func: h('select', { id: 'e-function' }, opt(store.vocab('function').map(function (v) { return { value: v, label: v }; }), expert.function, '还不确定')),
-      background: h('textarea', { id: 'e-background' }, expert.background || ''),
-      vendor: c && h('select', { id: 'c-vendor' }, opt(store.list('vendor').map(function (v) { return { value: v.id, label: v.name }; }), c.vendor_id, '请选择')),
-      mult: c && h('input', { type: 'number', id: 'c-multiplier', step: '0.05', min: '0', value: c.multiplier == null ? '' : c.multiplier, placeholder: '没报就留空' }),
-      stage: c && h('select', { id: 'c-stage' }, opt(store.vocab('stage').map(function (v) { return { value: v, label: v }; }), c.stage)),
-      tq: c && h('textarea', { id: 'c-tq' }, c.tq || '')
+      company: h('input', { type: 'text', id: 'e-company', value: e.company }), title: h('input', { type: 'text', id: 'e-title', value: e.title }),
+      func: h('select', { id: 'e-function' }, options(store.vocab('function'), e.function, '还不确定')),
+      status: h('select', { id: 'e-status' }, options(store.vocab('expert_status').length ? store.vocab('expert_status') : ['可用'], e.status || '可用')),
+      topics: h('input', { type: 'text', id: 'e-topics', value: (e.topics || []).join('、'), placeholder: '用顿号分隔' }),
+      background: h('textarea', { id: 'e-background' }, e.background || '')
     };
-    var body = h('div', { class: 'form' },
-      h('label', { for: 'e-company' }, '公司'), f.company, h('label', { for: 'e-title' }, '职位'), f.title,
-      h('label', { for: 'e-function' }, '职能'), f.func,
-      c ? [h('label', { for: 'c-vendor' }, '供应商'), f.vendor, h('label', { for: 'c-multiplier' }, '倍率'), f.mult, h('label', { for: 'c-stage' }, '状态'), f.stage] : null,
-      h('label', { for: 'e-background', class: 'full' }, '背景'), h('div', { class: 'full' }, f.background),
-      c ? [h('label', { for: 'c-tq', class: 'full' }, 'TQ 反馈'), h('div', { class: 'full' }, f.tq)] : null,
-      !isNew ? h('div', { class: 'full muted small' }, '录入人 ' + (c || expert).created_by + '；最后修改 ' + (c || expert).updated_by + '，' + String((c || expert).updated_at).replace('T', ' ').replace('Z', '')) : null);
-    dialog(isNew ? '新增专家' : expert.company + ' · ' + expert.title, body, function () {
-      var e2 = Object.assign({}, expert, { company: f.company.value.trim(), title: f.title.value.trim(), function: f.func.value || null, background: f.background.value.trim() });
-      var changes = [];
-      if (isNew || JSON.stringify(e2) !== JSON.stringify(expert)) changes.push(e2);
-      if (c) {
-        var c2 = Object.assign({}, c, { vendor_id: f.vendor.value, multiplier: numOrNull(f.mult.value), stage: f.stage.value, tq: f.tq.value.trim() });
-        if (isNew) c2._newExpert = true;
-        if (isNew || JSON.stringify(c2) !== JSON.stringify(c)) changes.push(c2);
-      }
-      if (!changes.length) return Promise.resolve({ saved: [], merged: [], conflicts: [] });
-      return store.save(changes, (isNew ? '新增 ' : '修改 ') + e2.company + ' ' + e2.title);
-    });
+    openDialog({ title: '修改专家信息', after: after, body: h('div', { class: 'form' },
+      h('label', { for: 'e-company' }, '公司'), f.company, h('label', { for: 'e-title' }, '职位'), f.title, h('label', { for: 'e-function' }, '职能'), f.func,
+      h('label', { for: 'e-status' }, '可用性'), f.status, h('label', { for: 'e-topics' }, '擅长话题'), f.topics,
+      h('label', { for: 'e-background', class: 'full' }, '背景'), h('div', { class: 'full' }, f.background)),
+      onSave: function () {
+        var e2 = Object.assign({}, e, { company: f.company.value.trim(), title: f.title.value.trim(), function: f.func.value || null, status: f.status.value,
+          topics: f.topics.value.split(/[、，,;；]+/).map(function (s) { return s.trim(); }).filter(Boolean), background: f.background.value.trim() });
+        return store.save([e2], '修改 ' + e2.company + ' ' + e2.title);
+      } });
   }
 
-  function editInterview(iv) {
-    var e = store.get(iv.expert_id) || {};
+  function candFields(c) {
     var f = {
-      date: h('input', { type: 'date', id: 'i-date', value: iv.date }),
+      vendor: h('select', { id: 'c-vendor' }, options(ix.vendors.map(function (v) { return { value: v.id, label: v.name + (v.status === '在库' ? '' : '（' + v.status + '）') }; }), c.vendor_id || '', '请选择')),
+      overseas: h('select', { id: 'c-overseas' }, options([{ value: '', label: '国内单价' }, { value: '1', label: '海外单价' }], c.overseas ? '1' : '')),
+      mult: h('input', { type: 'number', id: 'c-multiplier', step: '0.05', min: '0', value: c.multiplier == null ? '' : c.multiplier, placeholder: '没报就留空，会进待补' }),
+      stage: h('select', { id: 'c-stage' }, options(store.vocab('stage'), c.stage)),
+      note: h('input', { type: 'text', id: 'c-status-note', value: c.status_note || '', placeholder: '例如：已约周五 17:00' }),
+      tq: h('textarea', { id: 'c-tq', placeholder: '把 vendor 发来的 TQ 回复整段贴进来' }, c.tq || '')
+    };
+    var hint = h('div', { class: 'hint', id: 'c-quote' });
+    function show() {
+      var qv = quote(Object.assign({}, c, { vendor_id: f.vendor.value || null, overseas: !!f.overseas.value, multiplier: numOrNull(f.mult.value), unit_price: f.vendor.value === (c.vendor_id || '') && !!f.overseas.value === !!c.overseas ? c.unit_price : null }));
+      hint.textContent = qv.perHour != null ? '报价：' + money(qv.unit) + ' × ' + qv.mult + ' = ' + money(qv.perHour) + '/h' : (qv.unit != null ? '单价 ' + money(qv.unit) + '，填上倍率后显示每小时报价' : '选好供应商后显示单价');
+    }
+    [f.vendor, f.overseas, f.mult].forEach(function (el) { el.addEventListener('input', show); el.addEventListener('change', show); });
+    show();
+    f.rows = [h('label', { for: 'c-vendor' }, '供应商'), f.vendor, h('label', { for: 'c-overseas' }, '单价类型'), f.overseas, h('label', { for: 'c-multiplier' }, '倍率'), f.mult, hint,
+      h('label', { for: 'c-stage' }, '状态'), f.stage, h('label', { for: 'c-status-note' }, '状态备注'), f.note,
+      h('label', { for: 'c-tq', class: 'full' }, 'TQ 反馈'), h('div', { class: 'full' }, f.tq)];
+    f.read = function () {
+      var keep = f.vendor.value === (c.vendor_id || '') && !!f.overseas.value === !!c.overseas;
+      return Object.assign({}, c, { vendor_id: f.vendor.value || null, overseas: !!f.overseas.value, unit_price: keep && c.unit_price != null ? c.unit_price : null,
+        multiplier: numOrNull(f.mult.value), stage: f.stage.value, status_note: f.note.value.trim(), tq: f.tq.value.trim() });
+    };
+    return f;
+  }
+  function editCandidate(c, after) {
+    var e = store.get(c.expert_id), pj = store.get(c.project_id), f = candFields(c);
+    openDialog({ title: '修改 · ' + (pj ? pj.name : ''), sub: h('div', { class: 'muted small' }, expertName(e)), after: after,
+      body: h('div', { class: 'form' }, f.rows, h('div', { class: 'hint' }, '录入人 ' + c.created_by + '；最后修改 ' + c.updated_by + ' ' + when(c))),
+      onSave: function () { return store.save([f.read()], '修改 ' + (e ? e.company + ' ' + e.title : '候选')); } });
+  }
+
+  function addExpert() {
+    var pid = state.project || (ix.projects[0] && ix.projects[0].id);
+    var e = { id: C.newId('e'), type: 'expert', company: '', title: '', function: null, topics: [], status: '可用', background: '' };
+    var c = { id: C.newId('c'), type: 'candidate', project_id: pid, expert_id: e.id, vendor_id: null, overseas: false, unit_price: null, multiplier: null, stage: '待筛选', status_note: '', tq: '' };
+    var f = candFields(c);
+    var g = {
+      project: h('select', { id: 'c-project' }, options(ix.projects.map(function (x) { return { value: x.id, label: x.name }; }), pid)),
+      company: h('input', { type: 'text', id: 'e-company', placeholder: '公司名称' }), title: h('input', { type: 'text', id: 'e-title', placeholder: '职位名称' }),
+      func: h('select', { id: 'e-function' }, options(store.vocab('function'), null, '还不确定')),
+      background: h('textarea', { id: 'e-background', placeholder: '把 vendor 发来的背景介绍整段贴进来' })
+    };
+    openDialog({ title: '新增专家', wide: true, body: h('div', { class: 'form' },
+      h('label', { for: 'c-project' }, '项目'), g.project, h('label', { for: 'e-company' }, '公司'), g.company, h('label', { for: 'e-title' }, '职位'), g.title, h('label', { for: 'e-function' }, '职能'), g.func,
+      h('label', { for: 'e-background', class: 'full' }, '背景'), h('div', { class: 'full' }, g.background), f.rows),
+      onSave: function () {
+        var e2 = Object.assign({}, e, { company: g.company.value.trim(), title: g.title.value.trim(), function: g.func.value || null, background: g.background.value.trim() });
+        var c2 = Object.assign(f.read(), { project_id: g.project.value, _newExpert: true });
+        return store.save([e2, c2], '新增 ' + e2.company + ' ' + e2.title);
+      } });
+  }
+
+  // 访谈：iv 为空表示给某个候选新记一场
+  function editInterview(iv, cand, after) {
+    var isNew = !iv;
+    if (isNew) iv = { id: C.newId('i'), type: 'interview', project_id: cand.project_id, expert_id: cand.expert_id, candidate_id: cand.id, vendor_id: cand.vendor_id, overseas: !!cand.overseas,
+      date: today(), minutes: null, multiplier: cand.multiplier, unit_price: null, kind: '访谈', has_notes: false };
+    var e = store.get(iv.expert_id), pj = store.get(iv.project_id);
+    var f = {
+      date: h('input', { type: 'date', id: 'i-date', value: iv.date || '' }),
       minutes: h('input', { type: 'number', id: 'i-minutes', min: '1', step: '1', value: iv.minutes == null ? '' : iv.minutes, placeholder: '实际聊了多少分钟' }),
-      mult: h('input', { type: 'number', id: 'i-multiplier', step: '0.05', min: '0', value: iv.multiplier == null ? '' : iv.multiplier })
+      mult: h('input', { type: 'number', id: 'i-multiplier', step: '0.05', min: '0', value: iv.multiplier == null ? '' : iv.multiplier }),
+      kind: h('select', { id: 'i-kind' }, options(['访谈', '不收费'], iv.kind || '访谈'))
     };
-    var preview = h('div', { class: 'full muted', id: 'i-preview' });
-    function draft() { return Object.assign({}, iv, { date: f.date.value, minutes: numOrNull(f.minutes.value), multiplier: numOrNull(f.mult.value) }); }
+    var preview = h('div', { class: 'hint', id: 'i-preview' });
+    function draft() { return Object.assign({}, iv, { date: f.date.value || null, minutes: numOrNull(f.minutes.value), multiplier: numOrNull(f.mult.value), kind: f.kind.value }); }
     function show() {
       var d = draft(), p = store.price(d);
-      preview.textContent = p.amount == null ? '填好时长和倍率后，这里显示计费时长和应付金额。' : '计费 ' + p.billable_hours + 'h，' + money(p.unit_price) + ' × ' + d.multiplier + ' × ' + p.billable_hours + 'h = ' + money(p.amount);
+      preview.textContent = d.kind === '不收费' ? '这一场不收费。' : p.amount == null ? '填好时长和倍率后，这里显示计费时长和测算应付。'
+        : '计费 ' + hrs(p.billable_hours) + '，' + money(p.unit_price) + ' × ' + d.multiplier + ' × ' + hrs(p.billable_hours) + ' = ' + money(p.amount);
     }
-    [f.date, f.minutes, f.mult].forEach(function (el) { el.addEventListener('input', show); });
+    [f.date, f.minutes, f.mult, f.kind].forEach(function (el) { el.addEventListener('input', show); el.addEventListener('change', show); });
     show();
-    dialog('访谈：' + (e.company || '') + ' · ' + (e.title || ''), h('div', { class: 'form' },
-      h('label', { for: 'i-date' }, '日期'), f.date, h('label', { for: 'i-minutes' }, '实际时长（分钟）'), f.minutes, h('label', { for: 'i-multiplier' }, '倍率'), f.mult, preview,
-      h('div', { class: 'full muted small' }, '录入人 ' + iv.created_by)), function () {
-      var d = draft();
-      Object.assign(d, store.price(d)); // 金额只由规则计算
-      return store.save([d], '更新访谈 ' + (e.company || '') + ' ' + d.date);
-    });
+    openDialog({ title: (isNew ? '记录访谈' : '修改访谈') + ' · ' + (pj ? pj.name : ''), sub: h('div', { class: 'muted small' }, expertName(e) + ' · ' + vendorName(iv.vendor_id)), after: after,
+      body: h('div', { class: 'form' }, h('label', { for: 'i-date' }, '日期'), f.date, h('label', { for: 'i-minutes' }, '实际时长（分钟）'), f.minutes,
+        h('label', { for: 'i-multiplier' }, '倍率'), f.mult, h('label', { for: 'i-kind' }, '类型'), f.kind, preview,
+        iv.date_note || iv.minutes_note ? h('div', { class: 'hint' }, '表里原来写的是：' + [iv.date_note, iv.minutes_note].filter(Boolean).join('，')) : null,
+        isNew ? null : h('div', { class: 'hint' }, '录入人 ' + iv.created_by)),
+      onSave: function () {
+        var d = draft(), p = store.price(d);
+        d.billable_hours = p.billable_hours; d.amount = p.amount; // 金额只由规则计算
+        if (d.unit_price == null && p.unit_price != null) d.unit_price = p.unit_price; // 记下当时的单价，以后涨价不改写
+        var changes = [d], c = cand || store.get(iv.candidate_id);
+        if (isNew && c && c.stage !== '已访') changes.push(Object.assign({}, c, { stage: '已访' }));
+        return store.save(changes, (isNew ? '记录访谈 ' : '更新访谈 ') + (e ? e.company + ' ' + e.title : '') + ' ' + (d.date || ''));
+      } });
   }
 
   // ---------- 启动 ----------
@@ -624,14 +1072,15 @@ tr.click:hover td{background:var(--chip)}
     var token = localStorage.getItem(LS.token), repo = localStorage.getItem(LS.repo) || defaultRepo();
     if (!token || !repo) return showSetup();
     try {
-      store = new C.Store({ owner: repo.split('/')[0], repo: repo.split('/')[1], token: token, branch: branch() });
+      store = makeStore(repo, token);
       await store.loadAll(); state.loadedAt = Date.now();
-      localStorage.getItem(LS.user) ? enter() : showWho();
+      enterOrAsk();
     } catch (e) { showSetup(e.message); }
   }
   window.addEventListener('focus', function () {
     if (store && store.user && !document.querySelector('.overlay') && Date.now() - state.loadedAt > 60000) refresh(true);
   });
+  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') closeTop(); });
   window.EDApp = { boot: boot, ready: boot() };
 })();
 </script>
