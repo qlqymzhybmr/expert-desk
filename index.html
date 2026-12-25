@@ -341,7 +341,8 @@ tr.click:hover td{background:var(--chip)}
 (function () {
   'use strict';
   var C = window.EDCore, app = document.getElementById('app');
-  var LS = { token: 'expertdesk.token', user: 'expertdesk.user', repo: 'expertdesk.repo', project: 'expertdesk.project' };
+  var LS = { token: 'expertdesk.token', user: 'expertdesk.user', repo: 'expertdesk.repo', project: 'expertdesk.project', branch: 'expertdesk.branch' };
+  function branch() { return localStorage.getItem(LS.branch) || 'main'; } // 只有自动测试会改这个值
   var store = null, state = { project: '', q: '', flash: null, busy: false, loadedAt: 0 };
 
   function h(tag, attrs) {
@@ -381,7 +382,7 @@ tr.click:hover td{background:var(--chip)}
       if (!t || !/^[^/\s]+\/[^/\s]+$/.test(r)) return showSetup('请填写令牌，仓库写成「账号/仓库」');
       go.disabled = true; go.textContent = '连接中…';
       try {
-        var s = new C.Store({ owner: r.split('/')[0], repo: r.split('/')[1], token: t });
+        var s = new C.Store({ owner: r.split('/')[0], repo: r.split('/')[1], token: t, branch: branch() });
         await s.loadAll();
         localStorage.setItem(LS.token, t); localStorage.setItem(LS.repo, r);
         store = s; state.loadedAt = Date.now();
@@ -623,7 +624,7 @@ tr.click:hover td{background:var(--chip)}
     var token = localStorage.getItem(LS.token), repo = localStorage.getItem(LS.repo) || defaultRepo();
     if (!token || !repo) return showSetup();
     try {
-      store = new C.Store({ owner: repo.split('/')[0], repo: repo.split('/')[1], token: token });
+      store = new C.Store({ owner: repo.split('/')[0], repo: repo.split('/')[1], token: token, branch: branch() });
       await store.loadAll(); state.loadedAt = Date.now();
       localStorage.getItem(LS.user) ? enter() : showWho();
     } catch (e) { showSetup(e.message); }
