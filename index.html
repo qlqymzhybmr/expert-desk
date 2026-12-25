@@ -1,0 +1,638 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://api.github.com; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex,nofollow">
+<title>专家库</title>
+<style>
+:root{--bg:#f7f7f8;--panel:#fff;--text:#18181b;--muted:#6b7280;--line:#e4e4e7;--accent:#2563eb;--accent-text:#fff;--ok:#15803d;--warn:#b45309;--bad:#b91c1c;--chip:#f1f5f9;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#111113;--panel:#1b1b1f;--text:#ededf0;--muted:#9ca3af;--line:#2e2e35;--accent:#60a5fa;--accent-text:#0b1220;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171;--chip:#26262c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+.wrap{max-width:1100px;margin:0 auto;padding:16px}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.bar h1{font-size:16px;margin:0 8px 0 0}
+.grow{flex:1}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+.panel h2{font-size:14px;margin:0 0 8px}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+input[type=text],input[type=password],input[type=number],input[type=date],select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 9px;min-width:0}
+textarea{width:100%;min-height:70px;resize:vertical}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.btn{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
+.btn:disabled{opacity:.5;cursor:default}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:7px 8px;border-top:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--muted);font-weight:600;border-top:0}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+tr.click{cursor:pointer}
+tr.click:hover td{background:var(--chip)}
+.chip{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--chip);font-size:12px;white-space:nowrap}
+.chip.warn{color:var(--warn)}
+.chip.ok{color:var(--ok)}
+.need{color:var(--bad);font-weight:600}
+.todo{border-left:3px solid var(--warn)}
+.todo ul{margin:6px 0 0;padding-left:18px}
+.todo li{margin:2px 0}
+.linkbtn{background:none;border:0;padding:0;color:var(--accent);cursor:pointer;text-decoration:underline}
+.form{display:grid;grid-template-columns:110px 1fr;gap:8px 10px;align-items:center}
+.form label{color:var(--muted);font-size:13px}
+.form .full{grid-column:1/-1}
+.actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-start;justify-content:center;padding:40px 12px;overflow:auto}
+.dialog{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;width:min(620px,100%)}
+.dialog h2{font-size:15px;margin:0 0 12px}
+.msg{padding:8px 10px;border-radius:8px;margin-bottom:12px;border:1px solid var(--line)}
+.msg.err{border-color:var(--bad);color:var(--bad)}
+.msg.ok{border-color:var(--ok);color:var(--ok)}
+.msg.info{border-color:var(--accent)}
+.conflict{border:1px solid var(--warn);border-radius:8px;padding:8px 10px;margin:8px 0}
+.setup{max-width:520px;margin:48px auto}
+@media (max-width:640px){.form{grid-template-columns:1fr}.hide-sm{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><p class="muted">正在加载…</p></div>
+
+<!-- ============ 核心逻辑：不碰页面元素，页面和自动测试共用这一段 ============ -->
+<script id="core">
+(function (root) {
+  'use strict';
+  var API = 'https://api.github.com';
+  var MAX_FILE_BYTES = 900 * 1024; // GitHub 对超过 1MB 的文件不返回内容，留出余量
+
+  function b64encode(str) {
+    var bytes = new TextEncoder().encode(str), bin = '';
+    for (var i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+  function b64decode(b64) {
+    var bin = atob(String(b64).replace(/\s/g, '')), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+  function byteLength(str) { return new TextEncoder().encode(str).length; }
+  function newId(prefix) {
+    var a = new Uint8Array(4);
+    root.crypto.getRandomValues(a);
+    return prefix + '-' + Array.from(a, function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+  }
+  function nowIso() { return new Date().toISOString().replace(/\.\d+Z$/, 'Z'); }
+  function clone(x) { return x === undefined ? undefined : JSON.parse(JSON.stringify(x)); }
+  function same(a, b) { return JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b); }
+
+  function ApiError(status, message) { this.name = 'ApiError'; this.status = status; this.message = message; }
+  ApiError.prototype = Object.create(Error.prototype);
+
+  var META = ['id', 'type', 'rev', 'created_by', 'created_at', 'updated_by', 'updated_at'];
+
+  function pathFor(rec) {
+    switch (rec.type) {
+      case 'user': case 'project': case 'vocab': return 'data/meta.json';
+      case 'vendor': return 'data/vendors.json';
+      case 'expert': return 'data/experts/' + rec.id.split('-')[1].charAt(0) + '.json';
+      case 'candidate': case 'interview':
+        if (!rec.project_id) throw new Error('记录缺少所属项目');
+        return 'data/projects/' + rec.project_id + '.json';
+      default: throw new Error('未知的记录类型：' + rec.type);
+    }
+  }
+
+  // 计费时长：首段以内按首段计，之后按步长向上取整
+  function billableHours(minutes, rule) {
+    if (minutes == null) return null;
+    if (minutes <= rule.first_minutes) return rule.first_hours;
+    return Math.ceil(minutes / rule.step_minutes) * rule.step_minutes / 60;
+  }
+  // 取某一天生效的单价：费率表里生效日期不晚于该日的最后一条
+  function unitPriceOn(vendor, date, overseas) {
+    var rates = (vendor.rates || []).slice().sort(function (a, b) { return a.from < b.from ? -1 : 1; });
+    var hit = null;
+    rates.forEach(function (r) { if (!date || r.from <= date) hit = r; });
+    if (!hit) hit = rates[0];
+    return hit ? (overseas ? hit.overseas : hit.domestic) : null;
+  }
+
+  function parseFile(text, path) {
+    var data;
+    try { data = JSON.parse(text); } catch (e) { throw new Error(path + ' 不是合法的数据文件，已中止'); }
+    if (!data || data.v !== 1 || typeof data.records !== 'object' || Array.isArray(data.records)) throw new Error(path + ' 格式异常，已中止');
+    return data;
+  }
+
+  function explain(status, message, headers) {
+    if (status === 401) return '令牌无效或已过期，请重新填写';
+    if (status === 403 && headers && headers.get('x-ratelimit-remaining') === '0') {
+      var t = new Date(Number(headers.get('x-ratelimit-reset')) * 1000);
+      return '请求次数用完了，' + t.getHours() + ':' + String(t.getMinutes()).padStart(2, '0') + ' 之后恢复';
+    }
+    if (status === 403) return '没有权限：' + message;
+    if (status === 404) return '找不到仓库或文件，令牌可能没有这个仓库的权限';
+    return 'GitHub 返回 ' + status + '：' + message;
+  }
+
+  function Store(opts) {
+    this.owner = opts.owner; this.repo = opts.repo; this.branch = opts.branch || 'main';
+    this.token = opts.token || ''; this.user = opts.user || '';
+    this.fetch = opts.fetchImpl || root.fetch.bind(root);
+    this.files = new Map();   // path -> { sha, records }
+    this.byId = new Map();    // id -> 当前记录
+    this.base = new Map();    // id -> 读取时的原样，用来判断别人有没有改过
+    this.blobs = new Map();   // 内容哈希 -> 文本，内容不变就不重复下载
+    this.requests = 0;
+  }
+
+  Store.prototype.api = async function (method, path, body) {
+    this.requests++;
+    var headers = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+    if (this.token) headers.Authorization = 'Bearer ' + this.token;
+    if (body) headers['Content-Type'] = 'application/json';
+    var res = await this.fetch(API + '/repos/' + this.owner + '/' + this.repo + path, { method: method, headers: headers, cache: 'no-store', body: body ? JSON.stringify(body) : undefined });
+    if (!res.ok) {
+      var message = '';
+      try { message = (await res.json()).message || ''; } catch (e) { /* 没有可读的错误说明 */ }
+      throw new ApiError(res.status, explain(res.status, message, res.headers));
+    }
+    return res.json();
+  };
+
+  Store.prototype.blob = async function (sha) {
+    if (this.blobs.has(sha)) return this.blobs.get(sha);
+    var b = await this.api('GET', '/git/blobs/' + sha);
+    if (b.encoding !== 'base64' || (b.size > 0 && !b.content)) throw new Error('读不到文件内容，已中止');
+    var text = b64decode(b.content);
+    this.blobs.set(sha, text);
+    return text;
+  };
+
+  // 每次刷新：先取一份文件清单，再只下载内容变了的文件
+  Store.prototype.loadAll = async function () {
+    var self = this;
+    var tree = await this.api('GET', '/git/trees/' + encodeURIComponent(this.branch) + '?recursive=1');
+    if (tree.truncated) throw new Error('文件清单不完整，已中止读取');
+    var entries = tree.tree.filter(function (e) { return e.type === 'blob' && /^data\/.+\.json$/.test(e.path); });
+    var files = new Map();
+    await Promise.all(entries.map(async function (e) {
+      files.set(e.path, { sha: e.sha, records: parseFile(await self.blob(e.sha), e.path).records });
+    }));
+    this.files = files; this.byId = new Map(); this.base = new Map();
+    files.forEach(function (f, path) { self.indexFile(path); });
+    return this;
+  };
+
+  Store.prototype.indexFile = function (path) {
+    var self = this, f = this.files.get(path);
+    Object.keys(f.records).forEach(function (id) {
+      self.byId.set(id, clone(f.records[id]));
+      self.base.set(id, clone(f.records[id]));
+    });
+  };
+
+  Store.prototype.get = function (id) { return this.byId.get(id) || null; };
+  Store.prototype.list = function (type) {
+    var out = [];
+    this.byId.forEach(function (r) { if (r.type === type && !r.deleted) out.push(r); });
+    return out;
+  };
+  Store.prototype.vocab = function (key) {
+    var v = this.list('vocab').find(function (r) { return r.key === key; });
+    return v ? v.values : [];
+  };
+
+  // 入库前的规则检查，所有人走同一套
+  Store.prototype.validate = function (rec) {
+    var errs = [], self = this;
+    function num(v) { return typeof v === 'number' && isFinite(v) && v > 0; }
+    if (rec.type === 'expert') {
+      if (!rec.company) errs.push('缺公司');
+      if (!rec.title) errs.push('缺职位');
+      if (rec.function != null && self.vocab('function').indexOf(rec.function) < 0) errs.push('职能「' + rec.function + '」不在词表里');
+    } else if (rec.type === 'candidate') {
+      if (!self.get(rec.project_id)) errs.push('所属项目不存在');
+      if (!self.get(rec.expert_id) && !rec._newExpert) errs.push('对应的专家不存在');
+      if (!self.get(rec.vendor_id)) errs.push('缺供应商');
+      if (rec.multiplier != null && !num(rec.multiplier)) errs.push('倍率必须是大于 0 的数字');
+      if (self.vocab('stage').indexOf(rec.stage) < 0) errs.push('状态「' + rec.stage + '」不在词表里');
+    } else if (rec.type === 'interview') {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(rec.date || '')) errs.push('日期格式应为 年-月-日');
+      if (rec.minutes != null && !(Number.isInteger(rec.minutes) && rec.minutes > 0)) errs.push('时长必须是正整数分钟');
+      if (rec.multiplier != null && !num(rec.multiplier)) errs.push('倍率必须是大于 0 的数字');
+    } else if (rec.type === 'user') {
+      if (!rec.name) errs.push('缺姓名');
+    }
+    return errs;
+  };
+
+  // 哪些信息还缺，需要人来补
+  Store.prototype.missing = function (rec) {
+    var out = [];
+    if (rec.type === 'expert' && rec.function == null) out.push('职能');
+    if (rec.type === 'candidate' && rec.multiplier == null) out.push('倍率');
+    if (rec.type === 'interview' && rec.minutes == null) out.push('时长');
+    if (rec.type === 'interview' && rec.multiplier == null) out.push('倍率');
+    return out;
+  };
+
+  // 访谈的计费时长和应付金额一律由这里算，不接受手填
+  Store.prototype.price = function (iv) {
+    var vendor = this.get(iv.vendor_id);
+    if (!vendor) return { unit_price: null, billable_hours: null, amount: null };
+    var unit = unitPriceOn(vendor, iv.date, !!iv.overseas);
+    var hours = billableHours(iv.minutes, vendor.rule);
+    var amount = (unit != null && hours != null && iv.multiplier != null) ? Math.round(unit * iv.multiplier * hours * 100) / 100 : null;
+    return { unit_price: unit, billable_hours: hours, amount: amount };
+  };
+
+  // 保存：按文件分组；每个文件先取最新、逐条合并、自检、再写入；撞车就重来
+  Store.prototype.save = async function (changes, message) {
+    if (!this.user) throw new Error('还没有设置姓名');
+    var self = this, byPath = new Map(), result = { saved: [], merged: [], conflicts: [] };
+    changes.forEach(function (r) {
+      var errs = self.validate(r);
+      if (errs.length) throw new Error('未保存：' + errs.join('；'));
+      var p = pathFor(r);
+      if (!byPath.has(p)) byPath.set(p, []);
+      var copy = clone(r); delete copy._newExpert;
+      byPath.get(p).push(copy);
+    });
+    for (var entry of byPath) await this.saveFile(entry[0], entry[1], message, result);
+    return result;
+  };
+
+  Store.prototype.saveFile = async function (path, recs, message, result) {
+    var self = this, encPath = path.split('/').map(encodeURIComponent).join('/');
+    for (var attempt = 1; attempt <= 5; attempt++) {
+      var remote = { sha: null, records: {} };
+      try {
+        var f = await this.api('GET', '/contents/' + encPath + '?ref=' + encodeURIComponent(this.branch));
+        if (f.size > 0 && !f.content) throw new Error('读不到 ' + path + ' 的现有内容（文件可能已超过 1MB），已中止保存以免丢数据');
+        remote = { sha: f.sha, records: parseFile(b64decode(f.content), path).records };
+      } catch (e) {
+        if (!(e instanceof ApiError && e.status === 404)) throw e; // 404 表示这是一个新文件
+      }
+      var next = clone(remote.records), out = { saved: [], merged: [], conflicts: [] }, added = 0, ts = nowIso();
+      recs.forEach(function (r) {
+        var theirs = remote.records[r.id], base = self.base.get(r.id);
+        if (!theirs) {
+          next[r.id] = Object.assign({}, r, { rev: 1, created_by: r.created_by || self.user, created_at: r.created_at || ts, updated_by: self.user, updated_at: ts });
+          added++; out.saved.push(r.id); return;
+        }
+        if (base && theirs.rev === base.rev) {
+          next[r.id] = Object.assign({}, r, { rev: theirs.rev + 1, created_by: theirs.created_by, created_at: theirs.created_at, updated_by: self.user, updated_at: ts });
+          out.saved.push(r.id); return;
+        }
+        // 读取之后别人改过这条：各改各的字段就合并，改到同一个字段就停下来问人
+        var keys = {};
+        [r, theirs, base || {}].forEach(function (o) { Object.keys(o).forEach(function (k) { if (META.indexOf(k) < 0) keys[k] = 1; }); });
+        var mine = [], clash = [];
+        Object.keys(keys).forEach(function (k) {
+          var b = base ? base[k] : undefined;
+          if (same(r[k], b)) return;
+          mine.push(k);
+          if (!same(theirs[k], b) && !same(theirs[k], r[k])) clash.push(k);
+        });
+        if (!base || clash.length) { out.conflicts.push({ id: r.id, fields: clash, theirs: clone(theirs), by: theirs.updated_by, at: theirs.updated_at }); return; }
+        if (!mine.length) return;
+        var merged = clone(theirs);
+        mine.forEach(function (k) { if (r[k] === undefined) delete merged[k]; else merged[k] = r[k]; });
+        merged.rev = theirs.rev + 1; merged.updated_by = self.user; merged.updated_at = ts;
+        next[r.id] = merged; out.merged.push(r.id);
+      });
+
+      if (!out.saved.length && !out.merged.length) {
+        this.files.set(path, { sha: remote.sha, records: remote.records }); this.indexFile(path);
+        Array.prototype.push.apply(result.conflicts, out.conflicts);
+        return;
+      }
+      var text = JSON.stringify({ v: 1, records: next }, null, 1) + '\n';
+      if (byteLength(text) > MAX_FILE_BYTES) throw new Error(path + ' 保存后会超过 ' + Math.round(MAX_FILE_BYTES / 1024) + 'KB，已中止。需要先拆分这个文件。');
+      if (Object.keys(next).length !== Object.keys(remote.records).length + added) throw new Error('保存前自检失败：记录数对不上，已中止以免丢数据');
+      try {
+        var body = { message: '[' + this.user + '] ' + message, content: b64encode(text), branch: this.branch };
+        if (remote.sha) body.sha = remote.sha;
+        var put = await this.api('PUT', '/contents/' + encPath, body);
+        this.files.set(path, { sha: put.content.sha, records: next }); this.indexFile(path);
+        this.blobs.set(put.content.sha, text);
+        Array.prototype.push.apply(result.saved, out.saved);
+        Array.prototype.push.apply(result.merged, out.merged);
+        Array.prototype.push.apply(result.conflicts, out.conflicts);
+        return;
+      } catch (e) {
+        // 409/422：取到最新之后又有人抢先写了，重新来一遍
+        if (e instanceof ApiError && (e.status === 409 || e.status === 422) && attempt < 5) continue;
+        throw e;
+      }
+    }
+  };
+
+  root.EDCore = { Store: Store, ApiError: ApiError, pathFor: pathFor, billableHours: billableHours, unitPriceOn: unitPriceOn,
+    newId: newId, b64encode: b64encode, b64decode: b64decode, MAX_FILE_BYTES: MAX_FILE_BYTES };
+})(typeof globalThis !== 'undefined' ? globalThis : window);
+</script>
+
+<!-- ============ 页面 ============ -->
+<script id="ui">
+(function () {
+  'use strict';
+  var C = window.EDCore, app = document.getElementById('app');
+  var LS = { token: 'expertdesk.token', user: 'expertdesk.user', repo: 'expertdesk.repo', project: 'expertdesk.project' };
+  var store = null, state = { project: '', q: '', flash: null, busy: false, loadedAt: 0 };
+
+  function h(tag, attrs) {
+    var el = document.createElement(tag), kids = Array.prototype.slice.call(arguments, 2);
+    Object.keys(attrs || {}).forEach(function (k) {
+      var v = attrs[k];
+      if (v == null || v === false) return;
+      if (k === 'class') el.className = v;
+      else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), v);
+      else if (k === 'value') el.value = v;
+      else if (v === true) el.setAttribute(k, '');
+      else el.setAttribute(k, v);
+    });
+    (function add(list) {
+      list.forEach(function (c) {
+        if (c == null || c === false) return;
+        if (Array.isArray(c)) add(c); else el.appendChild(c.nodeType ? c : document.createTextNode(String(c)));
+      });
+    })(kids);
+    return el;
+  }
+  function defaultRepo() {
+    var host = location.hostname || '';
+    return /\.github\.io$/.test(host) ? host.split('.')[0] + '/expert-db' : '';
+  }
+  function money(n) { return n == null ? '—' : '¥' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+  function flash(kind, text) { state.flash = { kind: kind, text: text }; }
+  function mount(node) { app.replaceChildren(node); }
+
+  // ---------- 首次设置 ----------
+  function showSetup(error) {
+    var token = h('input', { type: 'password', id: 'f-token', placeholder: 'github_pat_…', value: localStorage.getItem(LS.token) || '', autocomplete: 'off' });
+    var repo = h('input', { type: 'text', id: 'f-repo', placeholder: '账号/仓库', value: localStorage.getItem(LS.repo) || defaultRepo() });
+    var go = h('button', { class: 'btn primary', id: 'f-connect', onclick: connect }, '连接');
+    async function connect() {
+      var t = token.value.trim(), r = repo.value.trim();
+      if (!t || !/^[^/\s]+\/[^/\s]+$/.test(r)) return showSetup('请填写令牌，仓库写成「账号/仓库」');
+      go.disabled = true; go.textContent = '连接中…';
+      try {
+        var s = new C.Store({ owner: r.split('/')[0], repo: r.split('/')[1], token: t });
+        await s.loadAll();
+        localStorage.setItem(LS.token, t); localStorage.setItem(LS.repo, r);
+        store = s; state.loadedAt = Date.now();
+        localStorage.getItem(LS.user) ? enter() : showWho();
+      } catch (e) { showSetup(e.message); }
+    }
+    mount(h('div', { class: 'setup' },
+      h('div', { class: 'panel' },
+        h('h2', {}, '连接专家库'),
+        error ? h('div', { class: 'msg err' }, error) : null,
+        h('p', { class: 'muted' }, '这个页面本身不含任何数据。填入令牌后，数据直接从 GitHub 的私有仓库读取，只保存在你这台电脑的浏览器里。'),
+        h('div', { class: 'form' },
+          h('label', { for: 'f-token' }, '令牌'), token,
+          h('label', { for: 'f-repo' }, '数据仓库'), repo),
+        h('div', { class: 'actions' }, go))));
+  }
+
+  function showWho() {
+    var users = store.list('user').map(function (u) { return u.name; }).sort();
+    var sel = h('select', { id: 'f-who' }, h('option', { value: '' }, '请选择'), users.map(function (n) { return h('option', { value: n }, n); }), h('option', { value: '+' }, '我不在名单里'));
+    var name = h('input', { type: 'text', id: 'f-name', placeholder: '你的姓名' });
+    var err = h('div', {});
+    async function ok() {
+      var n = sel.value === '+' ? name.value.trim() : sel.value;
+      if (!n) { err.replaceChildren(h('div', { class: 'msg err' }, '请选择或填写姓名')); return; }
+      try {
+        store.user = n;
+        if (users.indexOf(n) < 0) await store.save([{ id: C.newId('u'), type: 'user', name: n }], '新成员 ' + n);
+        localStorage.setItem(LS.user, n); enter();
+      } catch (e) { err.replaceChildren(h('div', { class: 'msg err' }, e.message)); }
+    }
+    mount(h('div', { class: 'setup' }, h('div', { class: 'panel' },
+      h('h2', {}, '你是谁'), err,
+      h('p', { class: 'muted' }, '你录入和修改的内容会记上这个名字，别人有疑问时知道该找谁。'),
+      h('div', { class: 'form' }, h('label', { for: 'f-who' }, '成员'), sel, h('label', { for: 'f-name' }, '新成员姓名'), name),
+      h('div', { class: 'actions' }, h('button', { class: 'btn primary', id: 'f-who-ok', onclick: ok }, '进入')))));
+  }
+
+  // ---------- 主界面 ----------
+  function enter() {
+    store.user = localStorage.getItem(LS.user) || '';
+    var projects = store.list('project');
+    var saved = localStorage.getItem(LS.project);
+    state.project = projects.some(function (p) { return p.id === saved; }) ? saved : (projects[0] ? projects[0].id : '');
+    render();
+  }
+
+  async function refresh(silent) {
+    if (state.busy) return;
+    state.busy = true;
+    try { await store.loadAll(); state.loadedAt = Date.now(); if (!silent) flash('ok', '已读取最新数据'); }
+    catch (e) {
+      if (e.status === 401) { state.busy = false; return showSetup(e.message); }
+      flash('err', '读取失败：' + e.message);
+    }
+    state.busy = false; render();
+  }
+
+  function todos() {
+    var out = [];
+    store.byId.forEach(function (r) {
+      if (r.deleted) return;
+      var miss = store.missing(r);
+      if (!miss.length) return;
+      var expert = r.type === 'expert' ? r : store.get(r.expert_id), project = store.get(r.project_id);
+      out.push({ rec: r, miss: miss, who: r.created_by,
+        label: (expert ? expert.company + ' · ' + expert.title : '（未知专家）') + (r.type === 'interview' ? '，' + r.date + ' 的访谈' : '') + (project ? '（' + project.name + '）' : '') });
+    });
+    return out;
+  }
+
+  function render() {
+    var projects = store.list('project');
+    var ivs = store.list('interview').filter(function (i) { return i.project_id === state.project; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+    var all = todos(), mine = all.filter(function (t) { return t.who === store.user; });
+
+    var top = h('div', { class: 'bar' },
+      h('h1', {}, '专家库'),
+      h('select', { id: 'project', 'aria-label': '项目', onchange: function (e) { state.project = e.target.value; localStorage.setItem(LS.project, state.project); render(); } },
+        projects.map(function (p) { return h('option', { value: p.id, selected: p.id === state.project }, p.name); })),
+      h('input', { type: 'text', id: 'q', placeholder: '搜公司、职位、供应商、录入人', value: state.q, 'aria-label': '搜索', oninput: function (e) { state.q = e.target.value; renderTable(); } }),
+      h('span', { class: 'grow' }),
+      h('button', { class: 'btn', id: 'refresh', onclick: function () { return refresh(false); } }, '刷新'),
+      h('button', { class: 'btn primary', id: 'add', onclick: function () { editCandidate(null); } }, '新增专家'),
+      h('span', { class: 'muted small' }, store.user),
+      h('button', { class: 'linkbtn small', id: 'logout', onclick: logout }, '退出'));
+
+    var msg = state.flash ? h('div', { class: 'msg ' + state.flash.kind, id: 'flash' }, state.flash.text) : null;
+    state.flash = null;
+
+    var todo = h('div', { class: 'panel todo', id: 'todo' },
+      h('h2', {}, '待补：你 ' + mine.length + ' 条，全组 ' + all.length + ' 条'),
+      all.length ? h('ul', {}, all.map(function (t) {
+        return h('li', {}, h('button', { class: 'linkbtn', onclick: function () { t.rec.type === 'interview' ? editInterview(t.rec) : editCandidate(t.rec.type === 'candidate' ? t.rec : null, t.rec.type === 'expert' ? t.rec : null); } }, t.label),
+          ' 缺 ', h('span', { class: 'need' }, t.miss.join('、')), h('span', { class: 'muted small' }, ' · 录入人 ' + t.who));
+      })) : h('div', { class: 'muted' }, '没有缺失的信息。'));
+
+    var tableHost = h('div', { id: 'table-host' });
+    function renderTable() {
+      var qq = state.q.trim().toLowerCase();
+      var rows = store.list('candidate').filter(function (c) { return c.project_id === state.project; }).filter(function (c) {
+        if (!qq) return true;
+        var e = store.get(c.expert_id) || {}, v = store.get(c.vendor_id) || {};
+        return [e.company, e.title, e.function, v.name, c.stage, c.created_by].join(' ').toLowerCase().indexOf(qq) >= 0;
+      });
+      tableHost.replaceChildren(h('table', { id: 'cands' },
+        h('thead', {}, h('tr', {}, h('th', {}, '公司'), h('th', {}, '职位'), h('th', { class: 'hide-sm' }, '职能'), h('th', {}, '供应商'), h('th', { class: 'num' }, '倍率'), h('th', { class: 'num' }, '每小时'), h('th', {}, '状态'), h('th', { class: 'hide-sm' }, '录入人'))),
+        h('tbody', {}, rows.length ? rows.map(function (c) {
+          var e = store.get(c.expert_id) || {}, v = store.get(c.vendor_id);
+          var unit = v ? C.unitPriceOn(v, new Date().toISOString().slice(0, 10), false) : null;
+          return h('tr', { class: 'click', 'data-id': c.id, tabindex: '0', onclick: function () { editCandidate(c); }, onkeydown: function (ev) { if (ev.key === 'Enter') editCandidate(c); } },
+            h('td', {}, e.company || '—'), h('td', {}, e.title || '—'),
+            h('td', { class: 'hide-sm' }, e.function ? h('span', { class: 'chip' }, e.function) : h('span', { class: 'need' }, '待补')),
+            h('td', {}, v ? v.name : '—'),
+            h('td', { class: 'num' }, c.multiplier == null ? h('span', { class: 'need' }, '待补') : c.multiplier + 'x'),
+            h('td', { class: 'num' }, c.multiplier == null || unit == null ? '—' : money(unit * c.multiplier)),
+            h('td', {}, h('span', { class: 'chip' }, c.stage)),
+            h('td', { class: 'hide-sm muted' }, c.created_by));
+        }) : h('tr', {}, h('td', { colspan: '8', class: 'muted' }, '这个项目下还没有专家。')))));
+    }
+    renderTable();
+
+    var ivTable = h('table', { id: 'ivs' },
+      h('thead', {}, h('tr', {}, h('th', {}, '日期'), h('th', {}, '专家'), h('th', { class: 'num' }, '实际'), h('th', { class: 'num' }, '计费'), h('th', { class: 'num' }, '应付'), h('th', { class: 'hide-sm' }, '录入人'))),
+      h('tbody', {}, ivs.length ? ivs.map(function (i) {
+        var e = store.get(i.expert_id) || {}, p = store.price(i);
+        return h('tr', { class: 'click', 'data-id': i.id, tabindex: '0', onclick: function () { editInterview(i); }, onkeydown: function (ev) { if (ev.key === 'Enter') editInterview(i); } },
+          h('td', {}, i.date), h('td', {}, (e.company || '') + ' · ' + (e.title || '')),
+          h('td', { class: 'num' }, i.minutes == null ? h('span', { class: 'need' }, '待补') : i.minutes + ' 分钟'),
+          h('td', { class: 'num' }, p.billable_hours == null ? '—' : p.billable_hours + 'h'),
+          h('td', { class: 'num' }, money(p.amount)), h('td', { class: 'hide-sm muted' }, i.created_by));
+      }) : h('tr', {}, h('td', { colspan: '6', class: 'muted' }, '还没有访谈记录。'))));
+
+    mount(h('div', {}, top, msg, todo,
+      h('div', { class: 'panel' }, h('h2', {}, '候选专家'), tableHost),
+      h('div', { class: 'panel' }, h('h2', {}, '访谈'), ivTable),
+      h('p', { class: 'muted small' }, '数据读取于 ' + new Date(state.loadedAt).toLocaleTimeString() + '，共 ' + store.byId.size + ' 条记录。')));
+  }
+
+  function logout() {
+    [LS.token, LS.user, LS.project].forEach(function (k) { localStorage.removeItem(k); });
+    store = null; showSetup();
+  }
+
+  // ---------- 编辑 ----------
+  function dialog(title, body, onSave) {
+    var err = h('div', { id: 'dlg-msg' });
+    var save = h('button', { class: 'btn primary', id: 'dlg-save' }, '保存');
+    var ov = h('div', { class: 'overlay', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+      h('div', { class: 'dialog' }, h('h2', {}, title), err, body,
+        h('div', { class: 'actions' }, h('button', { class: 'btn', id: 'dlg-cancel', onclick: close }, '取消'), save)));
+    function close() { ov.remove(); }
+    save.addEventListener('click', async function () {
+      save.disabled = true; save.textContent = '保存中…';
+      try {
+        var res = await onSave();
+        if (res && res.conflicts && res.conflicts.length) {
+          err.replaceChildren.apply(err, res.conflicts.map(function (c) {
+            return h('div', { class: 'conflict' }, h('b', {}, (c.by || '别人') + ' 刚刚改过这条记录'), '，改到了同一处：' + c.fields.join('、') + '。',
+              h('div', { class: 'small muted' }, '对方现在的内容：' + c.fields.map(function (k) { return k + ' = ' + JSON.stringify(c.theirs[k]); }).join('；')),
+              h('div', { class: 'small' }, '再点一次「保存」用你的内容覆盖；点「取消」保留对方的。'));
+          }));
+          save.disabled = false; save.textContent = '保存'; return;
+        }
+        close();
+        flash(res && res.merged && res.merged.length ? 'info' : 'ok', res && res.merged && res.merged.length ? '已保存，并保留了别人同时做的改动' : '已保存');
+        render();
+      } catch (e) { err.replaceChildren(h('div', { class: 'msg err' }, e.message)); save.disabled = false; save.textContent = '保存'; }
+    });
+    document.body.appendChild(ov);
+    var first = ov.querySelector('input,select,textarea'); if (first) first.focus();
+  }
+  function opt(list, value, blank) {
+    return (blank ? [h('option', { value: '' }, blank)] : []).concat(list.map(function (o) { return h('option', { value: o.value, selected: o.value === value }, o.label); }));
+  }
+  function numOrNull(s) { s = String(s).trim(); return s === '' ? null : Number(s); }
+
+  function editCandidate(cand, expertOnly) {
+    var isNew = !cand && !expertOnly;
+    var expert = expertOnly || (cand ? store.get(cand.expert_id) : null) || { id: C.newId('e'), type: 'expert', company: '', title: '', function: null, topics: [], status: '可用', background: '' };
+    var c = cand || (expertOnly ? null : { id: C.newId('c'), type: 'candidate', project_id: state.project, expert_id: expert.id, vendor_id: '', multiplier: null, stage: '待筛选', tq: '', comment: '' });
+    var f = {
+      company: h('input', { type: 'text', id: 'e-company', value: expert.company }),
+      title: h('input', { type: 'text', id: 'e-title', value: expert.title }),
+      func: h('select', { id: 'e-function' }, opt(store.vocab('function').map(function (v) { return { value: v, label: v }; }), expert.function, '还不确定')),
+      background: h('textarea', { id: 'e-background' }, expert.background || ''),
+      vendor: c && h('select', { id: 'c-vendor' }, opt(store.list('vendor').map(function (v) { return { value: v.id, label: v.name }; }), c.vendor_id, '请选择')),
+      mult: c && h('input', { type: 'number', id: 'c-multiplier', step: '0.05', min: '0', value: c.multiplier == null ? '' : c.multiplier, placeholder: '没报就留空' }),
+      stage: c && h('select', { id: 'c-stage' }, opt(store.vocab('stage').map(function (v) { return { value: v, label: v }; }), c.stage)),
+      tq: c && h('textarea', { id: 'c-tq' }, c.tq || '')
+    };
+    var body = h('div', { class: 'form' },
+      h('label', { for: 'e-company' }, '公司'), f.company, h('label', { for: 'e-title' }, '职位'), f.title,
+      h('label', { for: 'e-function' }, '职能'), f.func,
+      c ? [h('label', { for: 'c-vendor' }, '供应商'), f.vendor, h('label', { for: 'c-multiplier' }, '倍率'), f.mult, h('label', { for: 'c-stage' }, '状态'), f.stage] : null,
+      h('label', { for: 'e-background', class: 'full' }, '背景'), h('div', { class: 'full' }, f.background),
+      c ? [h('label', { for: 'c-tq', class: 'full' }, 'TQ 反馈'), h('div', { class: 'full' }, f.tq)] : null,
+      !isNew ? h('div', { class: 'full muted small' }, '录入人 ' + (c || expert).created_by + '；最后修改 ' + (c || expert).updated_by + '，' + String((c || expert).updated_at).replace('T', ' ').replace('Z', '')) : null);
+    dialog(isNew ? '新增专家' : expert.company + ' · ' + expert.title, body, function () {
+      var e2 = Object.assign({}, expert, { company: f.company.value.trim(), title: f.title.value.trim(), function: f.func.value || null, background: f.background.value.trim() });
+      var changes = [];
+      if (isNew || JSON.stringify(e2) !== JSON.stringify(expert)) changes.push(e2);
+      if (c) {
+        var c2 = Object.assign({}, c, { vendor_id: f.vendor.value, multiplier: numOrNull(f.mult.value), stage: f.stage.value, tq: f.tq.value.trim() });
+        if (isNew) c2._newExpert = true;
+        if (isNew || JSON.stringify(c2) !== JSON.stringify(c)) changes.push(c2);
+      }
+      if (!changes.length) return Promise.resolve({ saved: [], merged: [], conflicts: [] });
+      return store.save(changes, (isNew ? '新增 ' : '修改 ') + e2.company + ' ' + e2.title);
+    });
+  }
+
+  function editInterview(iv) {
+    var e = store.get(iv.expert_id) || {};
+    var f = {
+      date: h('input', { type: 'date', id: 'i-date', value: iv.date }),
+      minutes: h('input', { type: 'number', id: 'i-minutes', min: '1', step: '1', value: iv.minutes == null ? '' : iv.minutes, placeholder: '实际聊了多少分钟' }),
+      mult: h('input', { type: 'number', id: 'i-multiplier', step: '0.05', min: '0', value: iv.multiplier == null ? '' : iv.multiplier })
+    };
+    var preview = h('div', { class: 'full muted', id: 'i-preview' });
+    function draft() { return Object.assign({}, iv, { date: f.date.value, minutes: numOrNull(f.minutes.value), multiplier: numOrNull(f.mult.value) }); }
+    function show() {
+      var d = draft(), p = store.price(d);
+      preview.textContent = p.amount == null ? '填好时长和倍率后，这里显示计费时长和应付金额。' : '计费 ' + p.billable_hours + 'h，' + money(p.unit_price) + ' × ' + d.multiplier + ' × ' + p.billable_hours + 'h = ' + money(p.amount);
+    }
+    [f.date, f.minutes, f.mult].forEach(function (el) { el.addEventListener('input', show); });
+    show();
+    dialog('访谈：' + (e.company || '') + ' · ' + (e.title || ''), h('div', { class: 'form' },
+      h('label', { for: 'i-date' }, '日期'), f.date, h('label', { for: 'i-minutes' }, '实际时长（分钟）'), f.minutes, h('label', { for: 'i-multiplier' }, '倍率'), f.mult, preview,
+      h('div', { class: 'full muted small' }, '录入人 ' + iv.created_by)), function () {
+      var d = draft();
+      Object.assign(d, store.price(d)); // 金额只由规则计算
+      return store.save([d], '更新访谈 ' + (e.company || '') + ' ' + d.date);
+    });
+  }
+
+  // ---------- 启动 ----------
+  async function boot() {
+    var token = localStorage.getItem(LS.token), repo = localStorage.getItem(LS.repo) || defaultRepo();
+    if (!token || !repo) return showSetup();
+    try {
+      store = new C.Store({ owner: repo.split('/')[0], repo: repo.split('/')[1], token: token });
+      await store.loadAll(); state.loadedAt = Date.now();
+      localStorage.getItem(LS.user) ? enter() : showWho();
+    } catch (e) { showSetup(e.message); }
+  }
+  window.addEventListener('focus', function () {
+    if (store && store.user && !document.querySelector('.overlay') && Date.now() - state.loadedAt > 60000) refresh(true);
+  });
+  window.EDApp = { boot: boot, ready: boot() };
+})();
+</script>
+</body>
+</html>
