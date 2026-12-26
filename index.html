@@ -122,6 +122,25 @@ td .t2{font-size:12px;color:var(--muted);margin-top:2px}
 .empty.big h3{font-size:15px;margin-bottom:6px}
 .empty.big p{max-width:56ch;margin:0 auto}
 
+/* 访谈名单 */
+.sec{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:22px 0 10px}
+.sec span{font-size:12.5px;color:var(--muted)}
+.board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:4px}
+.col{background:#edf1f9;border:1px solid var(--line);border-radius:var(--r);padding:10px;min-width:0}
+.col-h{display:flex;align-items:center;gap:8px;font-weight:650;color:var(--ink);padding:2px 4px 10px}
+.col-h b{margin-left:auto;background:#fff;border-radius:999px;padding:0 9px;font-size:12px;line-height:20px;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
+.dot{width:8px;height:8px;border-radius:50%;flex:none}.dot.d1{background:#f59e0b}.dot.d2{background:#2f6bff}.dot.d3{background:#18a058}
+.col-list{display:grid;gap:8px;max-height:560px;overflow:auto;align-content:start}
+.col-empty{font-size:12px;color:var(--faint);padding:16px 8px;text-align:center}
+.pk{background:#fff;border:1px solid var(--line);border-radius:10px;padding:11px 12px;box-shadow:var(--sh1);cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.pk:hover{border-color:#bcd0fb;box-shadow:0 6px 16px rgba(20,33,61,.09)}
+.pk .t1{color:var(--ink);font-weight:650;overflow-wrap:anywhere}
+.pk .t2{font-size:12px;color:var(--muted);margin-top:1px;overflow-wrap:anywhere}
+.pk-line{font-size:12.5px;margin-top:6px;overflow-wrap:anywhere}
+.pk-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+.btn.small.primary{box-shadow:none}
+@media (max-width:900px){.board{grid-template-columns:1fr}.col-list{max-height:none}}
+
 /* 待补 */
 .todo-group{padding:12px 18px;border-bottom:1px solid var(--line2)}
 .todo-group:last-child{border-bottom:0}
@@ -680,7 +699,7 @@ dl{margin:0}
     d.setAttribute('d', ICONS[name]); s.appendChild(d);
     return s;
   }
-  var STAGE_TONE = { '已访': 'green', '已约': 'blue', '备选': 'amber', '待筛选': 'sky', '拒绝': 'red', '次选': '', '未回复': '', '放弃': '', '未访': 'line' };
+  var STAGE_TONE = { '已访': 'green', '已约': 'blue', '待约': 'amber', '备选': 'sky', '待筛选': 'sky', '拒绝': 'red', '次选': '', '未回复': '', '放弃': '', '未访': 'line' };
 
   // ---------- 小工具 ----------
   function h(tag, attrs) {
@@ -952,20 +971,67 @@ dl{margin:0}
   }
 
   // ---------- 项目 ----------
+  // 每个项目分两块：访谈名单（挑出来要聊的，待约 → 已约 → 已访）和储备（vendor 推来、还没决定的）
+  var LIST = ['待约', '已约', '已访'];
+  function inList(c) { return LIST.indexOf(c.stage) >= 0; }
+  function slotText(c) { return [c.slot_date, c.slot_time].filter(Boolean).join(' '); }
+  function stop(fn) { return function (ev) { if (ev && ev.stopPropagation) ev.stopPropagation(); return fn(); }; }
+  function setStage(c, stage, what) { var e = store.get(c.expert_id); return act([Object.assign({}, c, { stage: stage })], what + ' ' + (e ? e.company + ' ' + e.title : '')); }
+  function slotDialog(c) {
+    var e = store.get(c.expert_id);
+    var f = { date: h('input', { type: 'date', id: 's-date', value: c.slot_date || '' }), time: h('input', { type: 'text', id: 's-time', value: c.slot_time || '', placeholder: '例如 15:00–16:00' }) };
+    openDialog({ title: '约定访谈时间', sub: h('div', { class: 'muted small' }, expertName(e)),
+      body: h('div', { class: 'form' }, h('label', { for: 's-date' }, '日期'), f.date, h('label', { for: 's-time' }, '时间'), f.time,
+        c.time_note ? h('div', { class: 'hint' }, '对方给的可约时间：' + c.time_note) : null),
+      onSave: function () { return store.save([Object.assign({}, c, { stage: '已约', slot_date: f.date.value || null, slot_time: f.time.value.trim() })], '约好 ' + (e ? e.company + ' ' + e.title : '')); } });
+  }
+  function pickCard(c) {
+    var e = store.get(c.expert_id) || {}, qv = quote(c), info, acts;
+    var ci = (ix.ivsByCand.get(c.id) || []).slice().sort(function (a, b) { return (b.date || '') < (a.date || '') ? -1 : 1; });
+    if (c.stage === '已访') {
+      info = ci.length ? ci.slice(0, 2).map(function (i) { return h('div', { class: 'pk-line num' + (i.minutes == null ? ' need' : '') }, ivLine(i), ' ', i.minutes == null ? null : pill(settle(i).key, settle(i).tone)); })
+        : h('div', { class: 'pk-line need' }, '还没有访谈记录');
+      acts = [h('button', { class: 'btn small act-iv', onclick: stop(function () { editInterview(null, c); }) }, '再记一场')];
+    } else if (c.stage === '已约') {
+      info = h('div', { class: 'pk-line' + (slotText(c) ? '' : ' need') }, slotText(c) ? '约在 ' + slotText(c) : '约定时间还没填');
+      acts = [h('button', { class: 'btn small primary act-iv', onclick: stop(function () { editInterview(null, c); }) }, '聊完了，记录访谈'), h('button', { class: 'btn small act-slot', onclick: stop(function () { slotDialog(c); }) }, '改时间')];
+    } else {
+      info = h('div', { class: 'pk-line muted clamp two' }, c.time_note ? '可约：' + c.time_note : (c.status_note || '还没约时间'));
+      acts = [h('button', { class: 'btn small primary act-slot', onclick: stop(function () { slotDialog(c); }) }, '约好了'), h('button', { class: 'btn small act-unpick', onclick: stop(function () { return setStage(c, '备选', '移回储备'); }) }, '移回储备')];
+    }
+    var open = function () { openDetail(c.expert_id); };
+    return h('div', { class: 'pk', 'data-pick': c.id, tabindex: '0', onclick: open, onkeydown: function (ev) { if (ev.key === 'Enter') open(); } },
+      h('div', { class: 't1' }, e.title || '（未知专家）'),
+      h('div', { class: 't2' }, [e.company, vendorName(c.vendor_id), qv.perHour != null ? money(qv.perHour) + '/h' : '未报价'].filter(Boolean).join(' · ')),
+      info, h('div', { class: 'pk-acts' }, acts));
+  }
   function viewProject() {
     var p = store.get(state.project);
     if (!p) return h('div', { class: 'panel empty' }, '还没有项目。');
     var cands = ix.candsByProject.get(p.id) || [], ivs = ix.ivsByProject.get(p.id) || [];
-    var visited = uniq(ivs.map(function (i) { return i.expert_id; })).length;
-    var todo = ix.todos.filter(function (t) { return t.project && t.project.id === p.id; }).length;
-    var count = h('span', { class: 'count' });
+    var picked = cands.filter(inList), pool = cands.filter(function (c) { return !inList(c); });
+    var todo = ix.todos.filter(function (x) { return x.project && x.project.id === p.id; }).length;
+    var count = h('span', { class: 'count' }), board = h('div', { class: 'board', id: 'picks' });
     tableHost = h('div', { id: 'table-host' });
+    function n(stage) { return cands.filter(function (c) { return c.stage === stage; }).length; }
+    function hit(c, q) {
+      var e = store.get(c.expert_id) || {};
+      return match(q, [e.company, e.region, e.title, e.function, (e.topics || []).join(' '), e.background, vendorName(c.vendor_id), c.stage, c.status_note, c.tq, c.created_by]);
+    }
     renderRows = function () {
       var q = state.q.trim().toLowerCase(), f = state.f;
-      var rows = cands.filter(function (c) {
+      board.replaceChildren.apply(board, LIST.map(function (stage) {
+        var list = picked.filter(function (c) { return c.stage === stage && hit(c, q); });
+        if (stage === '已约') list.sort(function (a, b) { return (a.slot_date || '9') < (b.slot_date || '9') ? -1 : 1; });
+        if (stage === '已访') list.sort(function (a, b) { return lastDate(ix.ivsByCand.get(b.id) || []) < lastDate(ix.ivsByCand.get(a.id) || []) ? -1 : 1; });
+        return h('div', { class: 'col', 'data-col': stage },
+          h('div', { class: 'col-h' }, h('span', { class: 'dot ' + ({ '待约': 'd1', '已约': 'd2', '已访': 'd3' })[stage] }), stage, h('b', {}, list.length)),
+          h('div', { class: 'col-list' }, list.length ? list.map(pickCard)
+            : h('div', { class: 'col-empty' }, stage === '待约' ? '还没有。在下面的储备里点「加入访谈名单」。' : stage === '已约' ? '约好时间的会出现在这里。' : '聊完并记录的会出现在这里。')));
+      }));
+      var rows = pool.filter(function (c) {
         var e = store.get(c.expert_id) || {};
-        return (!f.stage || c.stage === f.stage) && (!f.vendor || c.vendor_id === f.vendor) && (!f.fn || e.function === f.fn) &&
-          match(q, [e.company, e.region, e.title, e.function, (e.topics || []).join(' '), e.background, vendorName(c.vendor_id), c.stage, c.status_note, c.tq, c.created_by]);
+        return (!f.stage || c.stage === f.stage) && (!f.vendor || c.vendor_id === f.vendor) && (!f.fn || e.function === f.fn) && hit(c, q);
       }).sort(function (a, b) { return ((a.source && a.source.row) || 1e9) - ((b.source && b.source.row) || 1e9) || (a.created_at < b.created_at ? -1 : 1); });
       var groups = [], seen = {};
       rows.forEach(function (c) { var k = (store.get(c.expert_id) || {}).company || '未填公司'; if (!seen[k]) { seen[k] = []; groups.push([k, seen[k]]); } seen[k].push(c); });
@@ -973,33 +1039,35 @@ dl{margin:0}
       groups.forEach(function (g) {
         trs.push(h('tr', { class: 'group' }, h('td', { colspan: '5' }, g[0], h('span', {}, g[1].length + ' 位'))));
         g[1].forEach(function (c) {
-          var e = store.get(c.expert_id), ci = ix.ivsByCand.get(c.id) || [];
           trs.push(clickRow({ 'data-id': c.id }, function () { openDetail(c.expert_id); }, [
-            expertCell(e, c), quoteCell(c),
+            expertCell(store.get(c.expert_id), c), quoteCell(c),
             h('td', {}, c.tq ? h('div', { class: 'clamp' }, c.tq) : h('span', { class: 'faint' }, '—')),
             h('td', {}, stagePill(c.stage), c.status_note ? h('div', { class: 't2 clamp two' }, c.status_note) : null, c.time_note ? h('div', { class: 't2 clamp two' }, '可约：' + c.time_note) : null),
-            h('td', {}, ci.length ? ci.map(function (i) { return h('div', { class: i.minutes == null ? 'need' : 'num' }, ivLine(i)); }) : h('span', { class: 'faint' }, '—'), h('div', { class: 't2' }, c.created_by))]));
+            h('td', {}, h('button', { class: 'btn small pick-btn', onclick: stop(function () { return setStage(c, '待约', '加入访谈名单'); }) }, '加入访谈名单'), h('div', { class: 't2' }, c.created_by))]));
         });
       });
-      count.textContent = '显示 ' + rows.length + ' / ' + cands.length + ' 位';
-      tableHost.replaceChildren(table('cands', [{ t: '专家', w: '24%' }, { t: '供应商 · 报价', w: '15%' }, { t: 'TQ 反馈' }, { t: '状态', w: '17%' }, { t: '访谈 · 录入人', w: '17%' }], trs, '这个项目下没有符合条件的专家。'));
+      count.textContent = '显示 ' + rows.length + ' / ' + pool.length + ' 位';
+      tableHost.replaceChildren(table('cands', [{ t: '专家', w: '25%' }, { t: '供应商 · 报价', w: '15%' }, { t: 'TQ 反馈' }, { t: '状态', w: '17%' }, { t: '', w: '13%' }], trs, '储备里没有符合条件的专家。'));
     };
     renderRows();
-    var stageList = store.vocab('stage').map(function (s) { var k = cands.filter(function (c) { return c.stage === s; }).length; return { value: s, label: s + '（' + k + '）' }; }).filter(function (o) { return !/（0）/.test(o.label); });
-    var vendorList = uniq(cands.map(function (c) { return c.vendor_id; })).map(function (id) { return { value: id, label: vendorName(id) }; });
-    var fnList = uniq(cands.map(function (c) { return (store.get(c.expert_id) || {}).function; }));
+    var stageList = store.vocab('stage').filter(function (s) { return LIST.indexOf(s) < 0; }).map(function (s) { return { value: s, label: s + '（' + n(s) + '）' }; }).filter(function (o) { return !/（0）/.test(o.label); });
+    var vendorList = uniq(pool.map(function (c) { return c.vendor_id; })).map(function (id) { return { value: id, label: vendorName(id) }; });
+    var fnList = uniq(pool.map(function (c) { return (store.get(c.expert_id) || {}).function; }));
     return h('div', {},
       h('div', { class: 'head' },
-        h('div', {}, h('h1', {}, p.name, ' ', pill(p.status || '进行中', p.status === '进行中' ? 'green' : 'line')), h('p', {}, cands.length + ' 位候选专家' + (lastDate(ivs) ? '，最近一次访谈 ' + lastDate(ivs) : '') + (p.note ? '。' + p.note : ''))),
+        h('div', {}, h('h1', {}, p.name, ' ', pill(p.status || '进行中', p.status === '进行中' ? 'green' : 'line')), h('p', {}, (lastDate(ivs) ? '最近一次访谈 ' + lastDate(ivs) + '。' : '') + (p.note || ''))),
         h('div', { class: 'tools' }, h('button', { class: 'btn', id: 'back-projects', onclick: function () { go('projects'); } }, icon('back', 14), '全部项目'),
           h('button', { class: 'btn', id: 'edit-project', onclick: function () { editProject(p); } }, '修改项目'), h('label', { for: 'project', class: 'muted small' }, '切换'),
           h('select', { id: 'project', onchange: function (e) { state.project = e.target.value; state.f = {}; localStorage.setItem(LS.project, state.project); render(); } },
             ix.projects.map(function (x) { return h('option', { value: x.id, selected: x.id === p.id }, x.name + (x.status === '进行中' ? ' · 进行中' : '')); })))),
       stats([
-        { label: '候选专家', value: cands.length, sub: '待筛选 ' + cands.filter(function (c) { return c.stage === '待筛选'; }).length + ' · 备选 ' + cands.filter(function (c) { return c.stage === '备选'; }).length },
-        { label: '已访谈', value: visited + ' 位 / ' + ivs.length + ' 场', sub: '已约 ' + cands.filter(function (c) { return c.stage === '已约'; }).length + ' 位' },
-        { label: '我方金额', value: money(sum(ivs, function (i) { return i._p.amount; })), sub: '计时 ' + hrs(sum(ivs, function (i) { return i._p.billable_hours; })) + '，按少计' },
-        { label: '待补信息', value: todo + ' 条', sub: todo ? '时长或倍率缺失，金额算不出' : '都齐了', warn: todo > 0 }]),
+        { label: '访谈名单', value: picked.length + ' 位', sub: '待约 ' + n('待约') + ' · 已约 ' + n('已约') + ' · 已访 ' + n('已访') },
+        { label: '储备专家', value: pool.length + ' 位', sub: '待筛选 ' + n('待筛选') + ' · 备选 ' + n('备选') },
+        { label: '我方金额', value: money(sum(ivs, function (i) { return i._p.amount; })), sub: ivs.length + ' 场，计时 ' + hrs(sum(ivs, function (i) { return i._p.billable_hours; })) + '，按少计' },
+        { label: '待补信息', value: todo + ' 条', sub: todo ? '时长或倍率缺失，金额算不出' : '都齐了' }]),
+      h('div', { class: 'sec' }, h('h2', {}, '访谈名单'), h('span', {}, '这个项目挑出来要聊的专家，从左到右：要约 → 约好了 → 聊完了')),
+      board,
+      h('div', { class: 'sec' }, h('h2', {}, '储备专家'), h('span', {}, 'vendor 推来、还没决定要不要聊的。点「加入访谈名单」挑出来。')),
       h('div', { class: 'filters' }, sel('f-stage', 'stage', stageList, '全部状态'), sel('f-vendor', 'vendor', vendorList, '全部供应商'), sel('f-fn', 'fn', fnList, '全部职能'), count),
       tableHost);
   }
@@ -1033,10 +1101,10 @@ dl{margin:0}
         var cs = ix.candsByProject.get(p.id) || [], is = ix.ivsByProject.get(p.id) || [], last = lastDate(is);
         return h('button', { class: 'pcard', 'data-project': p.id, onclick: function () { openProject(p.id); } },
           h('div', { class: 'pc-top' }, h('h3', {}, p.name), pill(p.status || '进行中', p.status === '进行中' ? 'green' : 'line')),
-          h('p', { class: 'pc-note' }, p.note || (last ? '最近一次访谈 ' + last : '还没有访谈')),
+          h('p', { class: 'pc-note' }, p.note || ((last ? '最近一次访谈 ' + last + ' · ' : '') + '储备 ' + cs.filter(function (c) { return !inList(c); }).length + ' 位')),
           h('div', { class: 'pc-nums' },
-            h('div', {}, h('b', {}, cs.length), h('span', {}, '候选')),
-            h('div', {}, h('b', {}, uniq(is.map(function (i) { return i.expert_id; })).length), h('span', {}, '已访')),
+            h('div', {}, h('b', {}, cs.filter(function (c) { return c.stage === '待约' || c.stage === '已约'; }).length), h('span', {}, '待访')),
+            h('div', {}, h('b', {}, cs.filter(function (c) { return c.stage === '已访'; }).length), h('span', {}, '已访')),
             h('div', {}, h('b', {}, money(sum(is, function (i) { return i._p.amount; }))), h('span', {}, '我方金额'))));
       }) : [h('div', { class: 'empty' }, '没有符合条件的项目。')]);
     };
@@ -1456,6 +1524,7 @@ dl{margin:0}
               h('span', {}, vendorName(c.vendor_id) + (c.overseas ? '（海外）' : '')), qv.perHour != null ? h('span', { class: 'money' }, money(qv.perHour) + '/h') : h('span', { class: 'faint' }, '未报价'),
               qv.mult != null ? h('span', { class: 'muted small num' }, money(qv.unit) + ' × ' + qv.mult) : null,
               h('span', { style: 'margin-left:auto;display:flex;gap:6px' },
+                inList(c) ? null : h('button', { class: 'btn small pick-cand', onclick: function () { return setStage(c, '待约', '加入访谈名单'); } }, '加入访谈名单'),
                 h('button', { class: 'btn small edit-cand', onclick: function () { editCandidate(c, again); } }, '修改'),
                 h('button', { class: 'btn small add-iv', onclick: function () { editInterview(null, c, again); } }, '记录访谈'))),
             c.status_note ? [h('div', { class: 'label' }, '备注状态'), h('div', { class: 'pre' }, c.status_note)] : null,
@@ -1555,7 +1624,7 @@ dl{margin:0}
   function editInterview(iv, cand, after) {
     var isNew = !iv;
     if (isNew) iv = { id: C.newId('i'), type: 'interview', project_id: cand.project_id, expert_id: cand.expert_id, candidate_id: cand.id, vendor_id: cand.vendor_id, overseas: !!cand.overseas,
-      date: today(), minutes: null, multiplier: cand.multiplier, unit_price: null, kind: '访谈', has_notes: false };
+      date: cand.slot_date && cand.slot_date <= today() ? cand.slot_date : today(), minutes: null, multiplier: cand.multiplier, unit_price: null, kind: '访谈', has_notes: false };
     var e = store.get(iv.expert_id), pj = store.get(iv.project_id);
     var f = {
       date: h('input', { type: 'date', id: 'i-date', value: iv.date || '' }),
