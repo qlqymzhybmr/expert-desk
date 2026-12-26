@@ -141,6 +141,24 @@ td .t2{font-size:12px;color:var(--muted);margin-top:2px}
 .btn.small.primary{box-shadow:none}
 @media (max-width:900px){.board{grid-template-columns:1fr}.col-list{max-height:none}}
 
+/* 纪要与观点 */
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 12px}
+.tab{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 14px;color:var(--body);display:inline-flex;gap:8px;align-items:center}
+.tab b{font-size:11.5px;color:var(--muted);font-weight:600}
+.tab.on{background:var(--ink);border-color:var(--ink);color:#fff}.tab.on b{color:#c9d6f5}
+.res{display:block;width:100%;text-align:left;background:#fff;border:0;border-bottom:1px solid var(--line2);padding:13px 18px;cursor:pointer}
+.res:last-child{border-bottom:0}
+.res:hover{background:var(--soft2)}
+.res .c{color:var(--ink);font-weight:600;line-height:1.6}
+.res .q{color:var(--muted);font-size:12.5px;margin-top:3px;padding-left:9px;border-left:2px solid #c9d6f5}
+.res .m{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:7px;font-size:12px;color:var(--muted)}
+mark{background:#ffe28a;color:inherit;border-radius:2px;padding:0 1px}
+.reader{max-height:56vh;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.nl{margin:2px 0;overflow-wrap:anywhere;white-space:pre-wrap}
+.nl.h{font-weight:700;color:var(--ink);margin-top:12px}
+.nl.tr{font-size:12px;color:var(--body);background:#f7f9fd;border-radius:4px;padding:1px 6px;font-variant-numeric:tabular-nums}
+.banner{background:var(--soft);border:1px solid #c5d5f5;color:#1e44b8;border-radius:10px;padding:9px 14px;margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+
 /* 待补 */
 .todo-group{padding:12px 18px;border-bottom:1px solid var(--line2)}
 .todo-group:last-child{border-bottom:0}
@@ -254,6 +272,10 @@ dl{margin:0}
         if (!rec.project_id) throw new Error('记录缺少所属项目');
         return 'data/projects/' + rec.project_id + '.json';
       case 'bill': return 'data/bills/' + (rec.posted_month || 'unknown') + '.json';
+      case 'issue': return 'data/meta.json';
+      // 纪要分两层：条目（摘要、标签、可信度，随库一起读）和正文（很大，放在 notes/ 下，用到时才读）
+      case 'note': return 'data/notes/' + rec.project_id + '.json';
+      case 'notetext': return 'notes/' + rec.project_id + '/p' + (rec.part || 0) + '.json';
       default: throw new Error('未知的记录类型：' + rec.type);
     }
   }
@@ -344,15 +366,33 @@ dl{margin:0}
     var tree = await this.api('GET', '/git/trees/' + encodeURIComponent(this.branch) + '?recursive=1');
     if (tree.truncated) throw new Error('文件清单不完整，已中止读取');
     var entries = tree.tree.filter(function (e) { return e.type === 'blob' && /^data\/.+\.json$/.test(e.path); });
+    this.lazy = tree.tree.filter(function (e) { return e.type === 'blob' && /^notes\/.+\.json$/.test(e.path); });
     var files = new Map();
     await Promise.all(entries.map(async function (e) {
       files.set(e.path, { sha: e.sha, records: parseFile(await self.blob(e.sha), e.path).records });
     }));
     this.files = files; this.byId = new Map(); this.base = new Map();
     files.forEach(function (f, path) { self.indexFile(path); });
-    if (this.cache && this.cache.keep) { try { await this.cache.keep(entries.map(function (e) { return e.sha; })); } catch (e) { /* 清理失败不影响使用 */ } }
+    if (this.cache && this.cache.keep) { try { await this.cache.keep(entries.concat(this.lazy).map(function (e) { return e.sha; })); } catch (e) { /* 清理失败不影响使用 */ } }
+    this.packsLoaded = false;
+    if (this.wantPacks) await this.loadPacks();
     return this;
   };
+
+  // 纪要正文：第一次用到时读进来，之后每次刷新只重读变过的文件
+  Store.prototype.loadPacks = async function () {
+    var self = this;
+    this.wantPacks = true;
+    await Promise.all((this.lazy || []).map(async function (e) {
+      var have = self.files.get(e.path);
+      if (have && have.sha === e.sha) return;
+      self.files.set(e.path, { sha: e.sha, records: parseFile(await self.blob(e.sha), e.path).records });
+      self.indexFile(e.path);
+    }));
+    this.packsLoaded = true;
+    return this;
+  };
+  Store.prototype.textOf = function (noteId) { return this.get('nt-' + String(noteId).slice(2)); };
 
   Store.prototype.indexFile = function (path) {
     var self = this, f = this.files.get(path);
@@ -397,6 +437,10 @@ dl{margin:0}
       if (!rec.name) errs.push('缺姓名');
     } else if (rec.type === 'project') {
       if (!rec.name) errs.push('缺项目名称');
+    } else if (rec.type === 'note') {
+      if (!self.get(rec.project_id)) errs.push('纪要所属的项目不存在');
+      if (rec.expert_id && !self.get(rec.expert_id) && !rec._newExpert) errs.push('纪要关联的专家不存在');
+      if (rec.credibility && rec.credibility.level && ['高', '中', '低'].indexOf(rec.credibility.level) < 0) errs.push('可信度只能是高、中、低');
     } else if (rec.type === 'bill') {
       if (['未匹配', '已匹配', '不计'].indexOf(rec.status) < 0) errs.push('账单状态不对');
       if (rec.status === '已匹配' && !self.get(rec.interview_id)) errs.push('匹配的访谈不存在');
@@ -511,6 +555,50 @@ dl{margin:0}
         throw e;
       }
     }
+  };
+
+  // ---------- 纪要检索 ----------
+  // 查询词用空格分开，每个词都要命中；公司别名（词表 aliases 里的一组写法）互相等价
+  Store.prototype.termGroups = function (query) {
+    var al = this.vocab('aliases');
+    return String(query || '').split(/\s+/).filter(Boolean).map(function (w) {
+      var lw = w.toLowerCase(), set = [lw];
+      al.forEach(function (g) {
+        if (g.some(function (x) { return String(x).toLowerCase() === lw; })) g.forEach(function (x) { x = String(x).toLowerCase(); if (set.indexOf(x) < 0) set.push(x); });
+      });
+      return set;
+    });
+  };
+  function hitAll(groups, hay) {
+    hay = String(hay || '').toLowerCase();
+    return groups.every(function (g) { return g.some(function (w) { return hay.indexOf(w) >= 0; }); });
+  }
+  // 返回三样：命中的观点（提炼过的，先看）、命中的原文片段、命中的纪要条目
+  Store.prototype.searchNotes = function (query, f) {
+    var self = this, groups = this.termGroups(query), out = { claims: [], texts: [], notes: [] }, W = { '高': 3, '中': 2, '低': 1 };
+    f = f || {};
+    this.list('note').forEach(function (n) {
+      var lv = (n.credibility || {}).level;
+      if ((f.project && n.project_id !== f.project) || (f.level && lv !== f.level) || (f.topic && (n.topics || []).indexOf(f.topic) < 0) || (f.subject && (n.subjects || []).indexOf(f.subject) < 0) || (f.expert && n.expert_id !== f.expert)) return;
+      var e = self.get(n.expert_id), who = (e ? e.company + ' ' + e.title + ' ' : '') + (n.heading || '');
+      if (!groups.length || hitAll(groups, [who, n.summary, (n.topics || []).join(' '), (n.subjects || []).join(' '), (n.knows || []).join(' ')].join(' '))) out.notes.push(n);
+      var body = self.textOf(n.id);
+      if (!body || !groups.length) return;
+      (body.claims || []).forEach(function (c) {
+        if (hitAll(groups, [c.text, c.quote, c.subject, c.topic, who].join(' '))) out.claims.push({ note: n, claim: c, score: (W[lv] || 2) * 10 + (hitAll(groups, c.text + ' ' + c.subject) ? 5 : 0) });
+      });
+      var low = body.text.toLowerCase(), first = -1, count = 0;
+      var all = groups.every(function (g) {
+        var found = false;
+        g.forEach(function (w) { for (var i = low.indexOf(w); i >= 0; i = low.indexOf(w, i + w.length)) { found = true; count++; if (first < 0 || i < first) first = i; } });
+        return found;
+      });
+      if (all) out.texts.push({ note: n, count: count, snippet: body.text.slice(Math.max(0, first - 50), first + 110).replace(/\s+/g, ' ') });
+    });
+    out.claims.sort(function (a, b) { return b.score - a.score || ((b.note.date || '') < (a.note.date || '') ? -1 : 1); });
+    out.texts.sort(function (a, b) { return b.count - a.count; });
+    out.notes.sort(function (a, b) { return (b.date || '') < (a.date || '') ? -1 : 1; });
+    return out;
   };
 
   // ---------- 账单：读 Excel、拆成明细、和访谈配对 ----------
@@ -684,7 +772,7 @@ dl{margin:0}
   function branch() { return localStorage.getItem(LS.branch) || 'main'; } // 只有自检脚本会改这个值
   var store = null, ix = null;
   var state = { view: 'projects', project: '', q: '', flash: null, busy: false, loadedAt: 0, f: {} };
-  var VIEWS = [['projects', '项目', 'folder'], ['library', '专家库', 'users'], ['calls', '访谈与费用', 'clock'], ['recon', '对账', 'receipt'], ['notes', '访谈纪要', 'note'], ['vendors', '供应商', 'case'], ['todo', '待补', 'check']];
+  var VIEWS = [['projects', '项目', 'folder'], ['library', '专家库', 'users'], ['calls', '访谈与费用', 'clock'], ['recon', '对账', 'receipt'], ['notes', '纪要与观点', 'note'], ['vendors', '供应商', 'case'], ['todo', '待补', 'check']];
   var ICONS = {
     folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
     users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
@@ -797,6 +885,12 @@ dl{margin:0}
       if (miss.length) o.todos.push({ rec: r, miss: miss, who: r.created_by, project: store.get(r.project_id), expert: store.get(r.expert_id) });
     });
     o.projects.sort(function (a, b) { return (a.status === '进行中' ? 0 : 1) - (b.status === '进行中' ? 0 : 1) || (a.order || 0) - (b.order || 0); });
+    // 纪要：按专家归拢；没关联上的、拿不准的、可信度偏低的、写了待确认事项的，都进待补
+    o.notes = store.list('note').filter(function (n) { return n.kind !== '项目资料'; });
+    o.notesByExpert = new Map();
+    o.notes.forEach(function (n) { if (n.expert_id) push(o.notesByExpert, n.expert_id, n); });
+    o.notesByExpert.forEach(function (list) { list.sort(function (a, b) { return (b.date || '') < (a.date || '') ? -1 : 1; }); });
+    o.issues = store.list('issue');
     // 账单：每场访谈已经入账了多少、分别在哪几个月
     o.bills = store.list('bill'); o.billed = new Map(); o.sug = new Map();
     o.bills.forEach(function (b) {
@@ -898,7 +992,8 @@ dl{margin:0}
     state.view = (v === 'project' && state.project) || VIEWS.some(function (x) { return x[0] === v; }) ? v : 'projects';
     render();
   }
-  function go(view) { state.view = view; state.q = ''; state.f = {}; localStorage.setItem(LS.view, view); render(); }
+  function go(view) { state.view = view; state.q = ''; state.f = {}; state.ctx = null; state.ntab = null; state.ntabManual = false; state.nq = ''; localStorage.setItem(LS.view, view); render(); }
+  function goNotes(o) { state.view = 'notes'; state.q = ''; state.f = { nproject: o.project || '' }; state.ctx = o.ctx || null; state.ntab = o.tab || null; state.ntabManual = false; state.nq = o.q || ''; localStorage.setItem(LS.view, 'notes'); render(); }
 
   async function refresh(silent) {
     if (state.busy) return;
@@ -1064,6 +1159,8 @@ dl{margin:0}
       h('div', { class: 'head' },
         h('div', {}, h('h1', {}, p.name, ' ', pill(p.status || '进行中', p.status === '进行中' ? 'green' : 'line')), h('p', {}, (lastDate(ivs) ? '最近一次访谈 ' + lastDate(ivs) + '。' : '') + (p.note || ''))),
         h('div', { class: 'tools' }, h('button', { class: 'btn', id: 'back-projects', onclick: function () { go('projects'); } }, icon('back', 14), '全部项目'),
+          h('button', { class: 'btn', id: 'proj-notes', onclick: function () { goNotes({ project: p.id, tab: 'all' }); } }, '本项目纪要 ' + ix.notes.filter(function (x) { return x.project_id === p.id; }).length + ' 场'),
+          h('button', { class: 'btn', id: 'find-lib', onclick: function () { goNotes({ ctx: p.id, tab: 'experts' }); } }, '从库里找专家和观点'),
           h('button', { class: 'btn', id: 'edit-project', onclick: function () { editProject(p); } }, '修改项目'), h('label', { for: 'project', class: 'muted small' }, '切换'),
           h('select', { id: 'project', onchange: function (e) { state.project = e.target.value; state.f = {}; localStorage.setItem(LS.project, state.project); render(); } },
             ix.projects.map(function (x) { return h('option', { value: x.id, selected: x.id === p.id }, x.name + (x.status === '进行中' ? ' · 进行中' : '')); })))),
@@ -1072,6 +1169,8 @@ dl{margin:0}
         { label: '储备专家', value: pool.length + ' 位', sub: '待筛选 ' + n('待筛选') + ' · 备选 ' + n('备选') },
         { label: '我方金额', value: money(sum(ivs, function (i) { return i._p.amount; })), sub: ivs.length + ' 场，计时 ' + hrs(sum(ivs, function (i) { return i._p.billable_hours; })) + '，按少计' },
         { label: '待补信息', value: todo + ' 条', sub: todo ? '时长或倍率缺失，金额算不出' : '都齐了' }]),
+      cands.length ? null : h('div', { class: 'banner', id: 'empty-project' }, h('span', {}, '这个项目还没有专家。可以先从库里找聊过相关话题的人和过往观点，或者直接新增 vendor 推来的专家。'),
+        h('button', { class: 'btn small primary', onclick: function () { goNotes({ ctx: p.id, tab: 'experts' }); } }, '从库里找'), h('button', { class: 'btn small', onclick: function () { addExpert(); } }, '新增专家')),
       h('div', { class: 'sec' }, h('h2', {}, '访谈名单'), h('span', {}, '这个项目挑出来要聊的专家，从左到右：要约 → 约好了 → 聊完了')),
       board,
       h('div', { class: 'sec' }, h('h2', {}, '储备专家'), h('span', {}, 'vendor 推来、还没决定要不要聊的。点「加入访谈名单」挑出来。')),
@@ -1297,16 +1396,176 @@ dl{margin:0}
       onSave: todo.length ? function () { return store.save(todo, '导入账单 ' + files.map(function (f) { return f.name; }).join('、')); } : null });
   }
 
-  // ---------- 访谈纪要（先留位置，功能晚点开放） ----------
+  // ---------- 纪要与观点 ----------
+  var CRED = { '高': 'green', '中': 'amber', '低': 'red' };
+  function credPill(n) {
+    var c = n.credibility || {};
+    return c.level ? pill('可信度' + c.level + (c.source === 'AI初判' && !n.cred_confirmed ? ' · 初判' : c.source === '团队标注' ? ' · 团队' : ''), CRED[c.level]) : pill('可信度未评', 'line');
+  }
+  function noteWho(n) { var e = store.get(n.expert_id); return e ? e.company + ' · ' + e.title : (n.who || n.heading); }
+  function noteMeta(n) { var pj = store.get(n.project_id); return [noteWho(n), pj ? pj.name : '', (n.date || '') + (n.label ? '（' + n.label + '）' : '')].filter(Boolean).join(' · '); }
+  // 正文很大，第一次进纪要相关的页面时才读；读完自动重画
+  function ensurePacks() {
+    if (store.packsLoaded) return true;
+    if (!state.pending) state.pending = store.loadPacks().then(function () { state.pending = null; ix = buildIndex(); render(); }, function (e) { state.pending = null; flash('err', '纪要读取失败：' + e.message); render(); });
+    return false;
+  }
+  function esc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  function marked(line, words) {
+    words = words.filter(Boolean);
+    if (!words.length) return [line];
+    var out = [], re = new RegExp('(' + words.map(esc).join('|') + ')', 'gi'), last = 0, m;
+    while ((m = re.exec(line))) { if (m.index > last) out.push(line.slice(last, m.index)); out.push(h('mark', {}, m[0])); last = m.index + m[0].length; if (!m[0].length) re.lastIndex++; }
+    if (last < line.length) out.push(line.slice(last));
+    return out;
+  }
+  function flatTerms(q) { var out = []; store.termGroups(q).forEach(function (g) { g.forEach(function (w) { out.push(w); }); }); return out; }
+  // 找专家：观点命中权重最高，其次是原文和专家自己的背景、标签、评价
+  function rankExperts(q, res) {
+    var groups = store.termGroups(q), m = new Map(), W = { '高': 3, '中': 2, '低': 1 };
+    function bump(eid, pts, why) {
+      var e = store.get(eid);
+      if (!e || e.deleted) return;
+      var x = m.get(eid) || { e: e, score: 0, why: [] };
+      x.score += pts; if (why && x.why.length < 2 && x.why.indexOf(why) < 0) x.why.push(why);
+      m.set(eid, x);
+    }
+    if (groups.length) {
+      res.claims.forEach(function (c) { bump(c.note.expert_id, W[(c.note.credibility || {}).level] || 2, c.claim.text); });
+      res.texts.forEach(function (x) { bump(x.note.expert_id, Math.min(3, 1 + x.count / 5)); });
+      res.notes.forEach(function (n) { bump(n.expert_id, 2); });
+      store.list('expert').forEach(function (e) {
+        var hay = [e.company, e.title, e.function, (e.topics || []).join(' '), (e.tags || []).join(' '), e.background, (e.reviews || []).map(function (r) { return r.text; }).join(' ')].join(' ').toLowerCase();
+        if (groups.every(function (g) { return g.some(function (w) { return hay.indexOf(w) >= 0; }); })) bump(e.id, 2);
+      });
+    } else ix.notesByExpert.forEach(function (list, eid) { bump(eid, list.length); });
+    var out = []; m.forEach(function (x) { out.push(x); });
+    return out.sort(function (a, b) { return b.score - a.score; }).slice(0, 120);
+  }
+  function addToProject(e, pid) {
+    var prev = (ix.candsByExpert.get(e.id) || []).slice().sort(function (a, b) { return (b.updated_at || '') < (a.updated_at || '') ? -1 : 1; })[0] || {};
+    return act([{ id: C.newId('c'), type: 'candidate', project_id: pid, expert_id: e.id, vendor_id: prev.vendor_id || null, overseas: !!prev.overseas, unit_price: null,
+      multiplier: prev.multiplier == null ? null : prev.multiplier, stage: '备选', status_note: '从库里选入', tq: '', source: prev.vendor_id ? undefined : { from: '库' } }], '从库里选入 ' + e.company + ' ' + e.title);
+  }
   function viewNotes() {
+    var ready = ensurePacks(), f = state.f, ctx = state.ctx ? store.get(state.ctx) : null;
+    var all = ix.notes, host = h('div', { class: 'panel', id: 'note-results' }), tabs = h('div', { class: 'tabs', id: 'note-tabs' });
+    function tabBtn(key, label, n) { return h('button', { class: 'tab' + (state.ntab === key ? ' on' : ''), id: 'tab-' + key, onclick: function () { state.ntab = key; state.ntabManual = true; draw(); } }, label, h('b', {}, n)); }
+    function open(n, o) { return function () { openNote(n.id, o); }; }
+    function draw() {
+      var q = (state.nq || '').trim(), words = flatTerms(q);
+      var res = store.searchNotes(q, { project: f.nproject, level: f.nlevel, topic: f.ntopic, subject: f.nsubject });
+      res.notes = res.notes.filter(function (n) { return n.kind !== '项目资料'; });
+      var exps = rankExperts(q, res);
+      if (!state.ntab || (!q && (state.ntab === 'claims' || state.ntab === 'texts'))) state.ntab = ctx ? 'experts' : (q ? 'claims' : 'all');
+      tabs.replaceChildren(tabBtn('claims', '观点', res.claims.length), tabBtn('texts', '原文', res.texts.length), tabBtn('experts', '专家', exps.length), tabBtn('all', '纪要', res.notes.length));
+      var body;
+      if (!ready) body = [h('div', { class: 'empty' }, '正在读取纪要正文，第一次会慢一点…')];
+      else if (state.ntab === 'claims') body = res.claims.length ? res.claims.slice(0, 150).map(function (x) {
+        return h('button', { class: 'res', 'data-note': x.note.id, onclick: open(x.note, { words: words, quote: x.claim.quote }) },
+          h('div', { class: 'c' }, marked(x.claim.text, words)), x.claim.quote ? h('div', { class: 'q' }, '「', marked(x.claim.quote, words), '」') : null,
+          h('div', { class: 'm' }, credPill(x.note), x.claim.subject ? pill(x.claim.subject, 'blue') : null, x.claim.topic ? pill(x.claim.topic, 'line') : null, x.claim.kind ? pill(x.claim.kind, 'line') : null, h('span', {}, noteMeta(x.note))));
+      }) : [h('div', { class: 'empty' }, q ? '没有命中的观点。可以看看「原文」一栏，或者换个词。' : '输入关键词后，这里列出提炼过的观点和数据点。')];
+      else if (state.ntab === 'texts') body = res.texts.length ? res.texts.slice(0, 150).map(function (x) {
+        return h('button', { class: 'res', 'data-note': x.note.id, onclick: open(x.note, { words: words }) }, h('div', { class: 'q', style: 'margin-top:0' }, '…', marked(x.snippet, words), '…'),
+          h('div', { class: 'm' }, credPill(x.note), h('span', {}, '命中 ' + x.count + ' 处'), h('span', {}, noteMeta(x.note))));
+      }) : [h('div', { class: 'empty' }, q ? '原文里没有搜到。' : '输入关键词后，这里列出原文里出现的地方。')];
+      else if (state.ntab === 'experts') body = exps.length ? exps.map(function (x) {
+        var list = ix.notesByExpert.get(x.e.id) || [], inProj = ctx && (ix.candsByExpert.get(x.e.id) || []).some(function (c) { return c.project_id === ctx.id; }), lv = {};
+        list.forEach(function (n) { var k = (n.credibility || {}).level; if (k) lv[k] = (lv[k] || 0) + 1; });
+        return h('div', { class: 'res', 'data-expert': x.e.id, tabindex: '0', onclick: function () { openDetail(x.e.id); } },
+          h('div', { class: 'c' }, x.e.title, h('span', { class: 'muted', style: 'font-weight:400' }, '　' + x.e.company)),
+          x.why.map(function (w) { return h('div', { class: 'q' }, marked(w, words)); }),
+          h('div', { class: 'm' }, x.e.function ? pill(x.e.function, 'blue') : null, (x.e.tags || []).slice(0, 3).map(function (g) { return pill(g, 'amber'); }),
+            h('span', {}, list.length ? '纪要 ' + list.length + ' 场 · 最近 ' + (list[0].date || '') + ' · ' + ['高', '中', '低'].filter(function (k) { return lv[k]; }).map(function (k) { return '可信度' + k + ' ' + lv[k]; }).join('、') : '没有纪要'),
+            ctx ? (inProj ? pill('已在「' + ctx.name + '」', 'green') : h('button', { class: 'btn small primary add-lib', onclick: stop(function () { return addToProject(x.e, ctx.id); }) }, '加入「' + ctx.name + '」储备')) : null));
+      }) : [h('div', { class: 'empty' }, '没有找到相关的专家。')];
+      else body = res.notes.length ? [table('notes', [{ t: '日期', w: '10%' }, { t: '专家', w: '22%' }, { t: '项目', w: '10%' }, { t: '话题 · 可信度', w: '20%' }, { t: '摘要' }], res.notes.slice(0, 300).map(function (n) {
+        var pj = store.get(n.project_id);
+        return clickRow({ 'data-id': n.id }, open(n, { words: words }), [h('td', { class: 'num' }, n.date || '—', n.label ? h('div', { class: 't2' }, n.label) : null),
+          h('td', {}, h('div', { class: 't1' }, noteWho(n)), n.expert_id ? null : h('div', { class: 't2 need' }, '还没关联到库里的专家')), h('td', {}, pj ? pj.name : '—'),
+          h('td', {}, credPill(n), h('div', { class: 'tags' }, (n.topics || []).slice(0, 3).map(function (x) { return pill(x, 'line'); }))), h('td', {}, h('div', { class: 'clamp' }, marked(n.summary || '', words)))]);
+      }), '没有符合条件的纪要。')] : [h('div', { class: 'empty' }, all.length ? '没有符合条件的纪要。' : '还没有纪要。')];
+      host.replaceChildren.apply(host, body);
+    }
+    draw();
+    var subjects = {}, topics = {};
+    all.forEach(function (n) { (n.subjects || []).forEach(function (s) { subjects[s] = (subjects[s] || 0) + 1; }); (n.topics || []).forEach(function (s) { topics[s] = (topics[s] || 0) + 1; }); });
+    function opts(m) { return Object.keys(m).sort(function (a, b) { return m[b] - m[a]; }).slice(0, 60).map(function (k) { return { value: k, label: k + '（' + m[k] + '）' }; }); }
+    function fsel(id, key, list, blank) { return h('select', { id: id, 'aria-label': blank, onchange: function (e) { state.f[key] = e.target.value; draw(); } }, options(list, state.f[key] || '', blank)); }
     return h('div', {},
-      h('div', { class: 'head' }, h('div', {}, h('h1', {}, '访谈纪要'), h('p', {}, '把每场访谈的 notes 存进来，之后回头找某位专家说过什么，可以按关键词搜到当时的原话。'))),
-      h('div', { class: 'filters' },
-        h('input', { type: 'text', id: 'notes-q', placeholder: '输入关键词搜原话', disabled: true, style: 'flex:1;min-width:240px' }),
-        h('select', { id: 'notes-project', disabled: true }, h('option', {}, '全部项目')), h('select', { id: 'notes-company', disabled: true }, h('option', {}, '全部公司')),
-        h('select', { id: 'notes-scope', disabled: true }, h('option', {}, '全文'), h('option', {}, '只搜摘出的关键原话'))),
-      h('div', { class: 'panel' }, h('div', { class: 'empty big', id: 'notes-empty' }, icon('note', 30), h('h3', {}, '还没有纪要'),
-        h('p', {}, '纪要的录入和搜索还没开放。开放后：在专家详情里贴上整段 notes；这里按关键词搜索，每条结果会标明是哪位专家、哪个项目、哪场访谈、谁聊的。'))));
+      h('div', { class: 'head' }, h('div', {}, h('h1', {}, '纪要与观点'), h('p', {}, '所有访谈纪要都在这里。先搜「观点」（提炼过的结论和数据点，每条都带原话出处），不够再看「原文」；「专家」一栏按相关程度列出谁聊过这些。'))),
+      ctx ? h('div', { class: 'banner', id: 'ctx-banner' }, h('span', {}, '正在为「' + ctx.name + '」从库里找人：在「专家」一栏点按钮，直接加入这个项目的储备。'), h('button', { class: 'btn small', onclick: function () { openProject(ctx.id); } }, '回到项目')) : null,
+      stats([
+        { label: '纪要', value: all.length + ' 场', sub: uniq(all.map(function (n) { return n.expert_id; })).length + ' 位专家 · ' + uniq(all.map(function (n) { return n.project_id; })).length + ' 个项目' },
+        { label: '可信度高', value: all.filter(function (n) { return (n.credibility || {}).level === '高'; }).length + ' 场', sub: '中 ' + all.filter(function (n) { return (n.credibility || {}).level === '中'; }).length + ' · 低 ' + all.filter(function (n) { return (n.credibility || {}).level === '低'; }).length },
+        { label: '覆盖主体', value: Object.keys(subjects).length + ' 个', sub: Object.keys(subjects).sort(function (a, b) { return subjects[b] - subjects[a]; }).slice(0, 3).join('、') },
+        { label: '待确认', value: all.filter(function (n) { return !n.expert_id || n.link_level === '待确认' || (n.open_items || []).length; }).length + ' 场', sub: '没关联专家或写了待确认事项' }]),
+      h('div', { class: 'filters' }, h('input', { type: 'text', id: 'nq', value: state.nq || '', placeholder: '公司、话题、关键词，多个词用空格隔开', style: 'flex:1;min-width:260px', 'aria-label': '搜纪要', oninput: function (e) { var was = (state.nq || '').trim(); state.nq = e.target.value; if (!was && state.nq.trim() && !state.ntabManual && state.ntab === 'all') state.ntab = 'claims'; draw(); } }),
+        fsel('nf-project', 'nproject', ix.projects.map(function (x) { return { value: x.id, label: x.name }; }), '全部项目'), fsel('nf-subject', 'nsubject', opts(subjects), '全部主体'),
+        fsel('nf-topic', 'ntopic', opts(topics), '全部话题'), fsel('nf-level', 'nlevel', ['高', '中', '低'], '全部可信度')),
+      tabs, host);
+  }
+
+  // 读一场纪要：摘要、观点、原文（命中的词标黄），可以改可信度和标签、改关联的专家
+  function openNote(id, o) {
+    var n = store.get(id); if (!n) return;
+    o = o || {};
+    if (!store.packsLoaded) { ensurePacks(); state.pending.then(function () { openNote(id, o); }); return; }
+    var body = store.textOf(id), pj = store.get(n.project_id), e = store.get(n.expert_id), c = n.credibility || {}, words = (o.words || []).concat(o.quote ? [o.quote] : []);
+    var again = function () { openNote(id, o); };
+    var lines = body ? body.text.split('\n').map(function (line) {
+      var cls = /^## /.test(line) ? 'nl h' : /^\|/.test(line) ? 'nl tr' : 'nl';
+      return h('div', { class: cls }, marked(line.replace(/^## /, ''), words));
+    }) : [h('div', { class: 'muted' }, '这场纪要的正文没有读到。')];
+    var ov = openDialog({ id: 'note', wide: true, title: n.heading || '纪要',
+      sub: h('div', { class: 'tags', style: 'margin-top:6px' }, pj ? pill(pj.name, 'blue') : null, credPill(n), n.kind ? pill(n.kind, 'line') : null, n.date ? pill(n.date + (n.time ? ' ' + n.time : ''), 'line') : null, n.vendor_id ? pill(vendorName(n.vendor_id), 'line') : null),
+      body: h('div', {},
+        n.kind === '项目资料' ? null : h('div', { class: 'box' }, h('h3', {}, e ? [h('button', { class: 'link', id: 'note-expert', onclick: function () { closeAll(); openDetail(e.id); } }, expertName(e))] : h('span', { class: 'need' }, '还没关联到库里的专家'),
+          h('span', { style: 'display:flex;gap:6px' }, h('button', { class: 'btn small', id: 'note-link', onclick: function () { linkNote(n, again); } }, e ? '改关联' : '关联专家'), h('button', { class: 'btn small', id: 'note-edit', onclick: function () { editNote(n, again); } }, '改可信度和标签'))),
+          n.summary ? h('div', { class: 'pre' }, n.summary) : null,
+          c.reason ? [h('div', { class: 'label' }, '可信度依据（' + (c.source || '') + (n.cred_confirmed ? '，已确认' : '') + '）'), h('div', {}, c.reason)] : null,
+          (n.knows || []).length ? [h('div', { class: 'label' }, '讲得具体的'), h('div', { class: 'tags' }, n.knows.map(function (x) { return pill(x, 'green'); }))] : null,
+          (n.weak || []).length ? [h('div', { class: 'label' }, '讲不清的'), h('div', { class: 'tags' }, n.weak.map(function (x) { return pill(x); }))] : null,
+          (n.open_items || []).length ? [h('div', { class: 'label' }, '纪要里写的待确认事项'), n.open_items.map(function (x) { return h('div', { class: 'need', style: 'font-weight:400' }, '· ' + x); })] : null,
+          h('div', { class: 'tags', style: 'margin-top:10px' }, (n.subjects || []).map(function (x) { return pill(x, 'blue'); }), (n.topics || []).map(function (x) { return pill(x, 'line'); }))),
+        body && (body.claims || []).length ? h('div', { class: 'box', id: 'note-claims' }, h('h3', {}, '观点和数据点 · ' + body.claims.length + ' 条'), body.claims.map(function (x) {
+          return h('div', { class: 'rv' }, h('div', {}, marked(x.text, o.words || [])), x.quote ? h('div', { class: 'faint small' }, '原话：「' + x.quote + '」') : null);
+        })) : null,
+        h('div', { class: 'box' }, h('h3', {}, '原文', n.link ? h('a', { href: n.link, target: '_blank', rel: 'noopener noreferrer', class: 'small' }, '打开转写链接') : null), h('div', { class: 'reader', id: 'note-text' }, lines))) });
+    var first = ov.querySelector('#note-text mark');
+    if (first && first.scrollIntoView) first.scrollIntoView({ block: 'center' });
+  }
+  function editNote(n, after) {
+    var c = n.credibility || {};
+    var f = { level: h('select', { id: 'n-level' }, options(['高', '中', '低'], c.level || '', '未评')), reason: h('input', { type: 'text', id: 'n-reason', value: c.reason || '', placeholder: '为什么这么判断' }),
+      topics: h('input', { type: 'text', id: 'n-topics', value: (n.topics || []).join('、') }), subjects: h('input', { type: 'text', id: 'n-subjects', value: (n.subjects || []).join('、') }) };
+    openDialog({ title: '可信度和标签', sub: h('div', { class: 'muted small' }, n.heading), after: after,
+      body: h('div', { class: 'form' }, h('label', { for: 'n-level' }, '可信度'), f.level, h('label', { for: 'n-reason' }, '依据'), f.reason, h('label', { for: 'n-subjects' }, '讲的是谁'), f.subjects, h('label', { for: 'n-topics' }, '话题'), f.topics,
+        h('div', { class: 'hint' }, '保存后这场纪要的可信度记为你确认过的，不再显示「初判」。')),
+      onSave: function () { return store.save([Object.assign({}, n, { credibility: f.level.value ? { level: f.level.value, source: store.user, reason: f.reason.value.trim() } : null, cred_confirmed: true, topics: splitTags(f.topics.value), subjects: splitTags(f.subjects.value) })], '纪要可信度 ' + n.heading); } });
+  }
+  // 同一位专家的首访和补访一起改关联
+  function siblings(n) { return store.list('note').filter(function (x) { return x.kind !== '项目资料' && x.project_id === n.project_id && (n.grp ? x.grp === n.grp : (x.of === n.of && x.source_file === n.source_file)); }); }
+  function linkNote(n, after) {
+    var q = h('input', { type: 'text', id: 'ln-q', placeholder: '搜公司或职位', value: n.company_raw || '', style: 'width:100%' }), found = h('div', { id: 'ln-found' });
+    function pick(e) { return act(siblings(n).map(function (x) { return Object.assign({}, x, { expert_id: e.id, link_level: '高' }); }), '纪要关联到 ' + e.company + ' ' + e.title, after); }
+    function show() {
+      var s = q.value.trim().toLowerCase();
+      var list = s ? store.list('expert').filter(function (e) { return match(s, [e.company, e.region, e.title]); }).sort(function (a, b) { return C.alike(b.title, n.title_raw || n.who) - C.alike(a.title, n.title_raw || n.who); }).slice(0, 10) : [];
+      found.replaceChildren.apply(found, list.length ? list.map(function (e) { return h('div', { class: 'sug' }, h('span', {}, expertName(e)), h('button', { class: 'btn small ln-pick', onclick: function () { return pick(e); } }, '就是这位')); }) : [h('div', { class: 'muted', style: 'padding:8px 0' }, s ? '库里没有搜到。' : '输入公司或职位来找。')]);
+    }
+    q.addEventListener('input', show); show();
+    function create() {
+      var e = { id: C.newId('e'), type: 'expert', company: n.company_raw || (n.who || '').split(/\s+/)[0] || '未填', title: n.title_raw || n.who || '未填', function: null, topics: [], status: '可用', background: n.bio || '' };
+      var c = { id: C.newId('c'), type: 'candidate', project_id: n.project_id, expert_id: e.id, vendor_id: n.vendor_id || null, overseas: false, unit_price: null, multiplier: null, stage: '已访', status_note: '按纪要补建', tq: '', source: { from: '纪要' }, _newExpert: true };
+      var mins = siblings(n).reduce(function (a, x) { return a + (x.minutes || 0); }, 0);
+      var iv = { id: C.newId('i'), type: 'interview', project_id: n.project_id, expert_id: e.id, candidate_id: c.id, vendor_id: n.vendor_id || null, overseas: false, date: n.date || null, minutes: mins || null, multiplier: null, unit_price: null, kind: '访谈', has_notes: true };
+      return act([e, c, iv].concat(siblings(n).map(function (x) { return Object.assign({}, x, { expert_id: e.id, link_level: '高', _newExpert: true }); })), '按纪要新建专家 ' + e.company + ' ' + e.title, after);
+    }
+    openDialog({ title: '这场纪要是哪位专家的', sub: h('div', { class: 'muted small' }, n.heading),
+      body: h('div', {}, q, found, h('div', { class: 'box', style: 'margin-top:12px' }, h('h3', {}, '库里没有这位', h('button', { class: 'btn small', id: 'ln-new', onclick: create }, '按纪要新建专家')),
+        h('div', { class: 'muted small' }, '会用纪要标题里的公司和职位建一位专家，放进这个项目并记一场访谈；倍率留空，进待补。'))) });
   }
 
   // ---------- 合并疑似同一人 ----------
@@ -1347,7 +1606,8 @@ dl{margin:0}
           h('td', {}, rv ? [h('div', { class: 'clamp' }, rv.text), h('div', { class: 't2' }, rv.by + ' · ' + rv.at + (r.e.reviews.length > 1 ? ' · 共 ' + r.e.reviews.length + ' 条' : ''))] : h('span', { class: 'faint' }, '还没有评价')),
           h('td', {}, r.cs.map(function (c) { var pj = store.get(c.project_id); return pill((pj ? pj.name : '?') + ' · ' + c.stage, STAGE_TONE[c.stage]); })),
           h('td', {}, h('div', { class: 't1' }, r.vendors.join('、') || '—'), r.best ? h('div', { class: 't2 num' }, '最低 ' + money(r.best.p) + '/h · ' + r.best.v) : null),
-          h('td', {}, r.is.length ? [h('div', { class: 't1 num' }, r.is.length + ' 场 · 计费 ' + hrs(r.hours)), h('div', { class: 't2' }, r.last ? '最近 ' + r.last : '日期未记')] : h('span', { class: 'faint' }, '没聊过'))]);
+          h('td', {}, r.is.length ? [h('div', { class: 't1 num' }, r.is.length + ' 场 · 计费 ' + hrs(r.hours)), h('div', { class: 't2' }, r.last ? '最近 ' + r.last : '日期未记')] : h('span', { class: 'faint' }, '没聊过'),
+            (ix.notesByExpert.get(r.e.id) || []).length ? h('div', { class: 't2' }, '纪要 ' + ix.notesByExpert.get(r.e.id).length + ' 场') : null)]);
       }), '没有符合条件的专家。'));
       if (rows.length > 300) count.textContent += '（只列出前 300 位，请缩小范围）';
     };
@@ -1461,7 +1721,7 @@ dl{margin:0}
     var mine = ix.todos.filter(function (x) { return x.who === store.user; }).length;
     var open = ix.bills.filter(function (b) { return b.status === '未匹配'; }).length;
     return h('div', {},
-      h('div', { class: 'head' }, h('div', {}, h('h1', {}, '待补'), h('p', {}, '需要人来处理的事都在这里：影响金额的缺失信息、没核对的账单、聊过还没写的评价、没有职能标签的专家、可能是同一个人的专家。'))),
+      h('div', { class: 'head' }, h('div', {}, h('h1', {}, '待补'), h('p', {}, '需要人来处理的事都在这里：影响金额的缺失信息、没核对的账单、纪要里待确认的事、聊过还没写的评价、没有职能标签的专家、可能是同一个人的专家。'))),
       h('div', { class: 'panel', id: 'todo' }, h('h2', {}, '待补：你 ' + mine + ' 条，全组 ' + ix.todos.length + ' 条', h('span', {}, '访谈缺时长或倍率，金额算不出')),
         order.length ? order.map(function (k) {
           return h('div', { class: 'todo-group' }, h('h3', {}, k + ' · ' + groups[k].length + ' 条'), groups[k].map(function (x) {
@@ -1472,6 +1732,29 @@ dl{margin:0}
         }) : h('div', { class: 'empty' }, '没有缺失的信息。')),
       h('div', { class: 'panel', id: 'todo-bills' }, h('h2', {}, '账单还没核对', h('span', {}, open + ' 行')),
         h('div', { class: 'todo-group' }, open ? [h('span', {}, '有 ' + open + ' 行账单还没对到访谈。 '), h('button', { class: 'link', id: 'todo-recon', onclick: function () { go('recon'); } }, '去对账')] : h('span', { class: 'muted' }, ix.bills.length ? '账单都核对过了。' : '还没有导入账单。'))),
+      (function () {
+        var unlinked = ix.notes.filter(function (n) { return !n.expert_id; }), unsure = ix.notes.filter(function (n) { return n.expert_id && n.link_level === '待确认'; });
+        var low = ix.notes.filter(function (n) { var c = n.credibility || {}; return c.level === '低' && !n.cred_confirmed; }), openItems = ix.notes.filter(function (n) { return (n.open_items || []).length; });
+        var fill = ix.todos.filter(function (x) { return x.rec.type === 'interview' && x.rec.minutes == null; }).map(function (x) {
+          var mins = ix.notes.filter(function (n) { return n.expert_id === x.rec.expert_id && n.project_id === x.rec.project_id && n.minutes; }).reduce(function (a, n) { return a + n.minutes; }, 0);
+          return mins ? { iv: x.rec, mins: mins, e: x.expert } : null;
+        }).filter(Boolean);
+        function line(n, extra) { return h('div', { class: 'todo-item' }, h('button', { class: 'link', 'data-note': n.id, onclick: function () { openNote(n.id); } }, noteMeta(n)), extra || null); }
+        function group(title, list, render, empty) { return h('div', { class: 'todo-group', 'data-group': title }, h('h3', {}, title + ' · ' + list.length), list.length ? list.slice(0, 60).map(render) : h('span', { class: 'muted' }, empty)); }
+        return h('div', { class: 'panel', id: 'todo-notes' }, h('h2', {}, '纪要', h('span', {}, (unlinked.length + unsure.length + low.length + openItems.length + fill.length + ix.issues.length) + ' 项')),
+          group('纪要对不上库里的专家', unlinked, function (n) { return line(n, h('span', { class: 'need', style: 'font-weight:400' }, '点开后关联或新建')); }, '每场纪要都关联到专家了。'),
+          group('关联拿不准，请确认', unsure, function (n) { return line(n, h('button', { class: 'btn small ok-link', onclick: function () { return act(siblings(n).map(function (x) { return Object.assign({}, x, { link_level: '高' }); }), '确认纪要关联'); } }, '关联没错')); }, '没有拿不准的关联。'),
+          group('访谈缺时长，纪要里有时间段', fill, function (x) {
+            return h('div', { class: 'todo-item' }, h('span', {}, expertName(x.e) + '：纪要里记的访谈时间合计 ' + x.mins + ' 分钟'),
+              h('button', { class: 'btn small use-min', onclick: function () { var d = Object.assign({}, x.iv, { minutes: x.mins, minutes_from: '纪要时间段' }); delete d._p; return act([d], '按纪要补时长 ' + expertName(x.e)); } }, '采用'));
+          }, '没有可以从纪要补的时长。'),
+          group('可信度初判偏低，请确认', low, function (n) { return line(n, h('span', { class: 'muted small' }, (n.credibility || {}).reason || '')); }, '没有初判偏低的纪要。'),
+          group('纪要里写了待确认的事', openItems, function (n) {
+            return h('div', { class: 'todo-item', style: 'display:block' }, line(n, h('button', { class: 'btn small oi-done', onclick: function () { return act([Object.assign({}, n, { open_items: [], open_done: (n.open_done || []).concat(n.open_items) })], '纪要待确认事项已处理'); } }, '已处理')),
+              n.open_items.map(function (s) { return h('div', { class: 'muted small', style: 'padding-left:10px' }, '· ' + s); }));
+          }, '纪要里没有留下待确认的事。'),
+          group('导入时发现的问题', ix.issues, function (s) { return h('div', { class: 'todo-item' }, h('span', {}, s.text), h('button', { class: 'btn small issue-done', onclick: function () { return act([Object.assign({}, s, { deleted: true })], '问题已处理'); } }, '已处理')); }, '没有遗留问题。'));
+      })(),
       h('div', { class: 'panel', id: 'todo-review' }, h('h2', {}, '聊过还没写评价', h('span', {}, ix.noReview.length + ' 位')),
         h('div', { class: 'todo-group' }, ix.noReview.length ? ix.noReview.slice(0, 80).map(function (e) { return h('button', { class: 'chipbtn', 'data-id': e.id, onclick: function () { reviewDialog(e, {}); } }, e.company + ' · ' + e.title); })
           : h('span', { class: 'muted' }, '新聊过的专家都写了评价。历史导入的不在这里催。'))),
@@ -1600,7 +1883,20 @@ dl{margin:0}
             h('span', { class: 'money' }, i.kind === '不收费' ? '不收费' : money(i._p.amount)), pill(settle(i).key, settle(i).tone),
             h('button', { class: 'btn small edit-iv', style: 'margin-left:auto', onclick: function () { editInterview(i, null, again); } }, '修改'));
         }) : h('div', { class: 'muted' }, '还没有聊过。')),
-      h('div', { class: 'box', id: 'detail-notes' }, h('h3', {}, '访谈纪要'), h('div', { class: 'muted' }, '还没有纪要。纪要功能开放后，可以在这里贴上整段 notes，并在「访谈纪要」页按关键词搜到原话。')));
+      h('div', { class: 'box', id: 'detail-notes' }, h('h3', {}, '访谈纪要 · ' + (ix.notesByExpert.get(eid) || []).length + ' 场'),
+        (function () {
+          var ns = ix.notesByExpert.get(eid) || [], knows = [], weak = [];
+          ns.forEach(function (n) { (n.knows || []).forEach(function (x) { if (knows.indexOf(x) < 0) knows.push(x); }); (n.weak || []).forEach(function (x) { if (weak.indexOf(x) < 0) weak.push(x); }); });
+          return knows.length || weak.length ? h('div', { style: 'margin-bottom:8px' },
+            knows.length ? h('div', { class: 'tags' }, h('span', { class: 'muted small' }, '从纪要看，讲得具体的：'), knows.slice(0, 8).map(function (x) { return pill(x, 'green'); })) : null,
+            weak.length ? h('div', { class: 'tags' }, h('span', { class: 'muted small' }, '讲不清的：'), weak.slice(0, 5).map(function (x) { return pill(x); })) : null) : null;
+        })(),
+        (ix.notesByExpert.get(eid) || []).length ? (ix.notesByExpert.get(eid) || []).map(function (n) {
+          var pj = store.get(n.project_id);
+          return h('button', { class: 'res', style: 'padding:9px 0;background:none', 'data-note': n.id, onclick: function () { closeAll(); openNote(n.id); } },
+            h('div', { class: 'm', style: 'margin-top:0' }, h('span', { class: 'num', style: 'color:var(--ink);font-weight:600' }, n.date || ''), pj ? pill(pj.name, 'line') : null, n.label ? pill(n.label, 'line') : null, credPill(n), (n.topics || []).slice(0, 2).map(function (x) { return pill(x, 'line'); })),
+            n.summary ? h('div', { class: 'clamp two', style: 'margin-top:4px' }, n.summary) : null);
+        }) : h('div', { class: 'muted' }, '这位专家还没有纪要。')));
     openDialog({ id: 'detail', wide: true, title: e.title, body: body,
       sub: h('div', { class: 'tags', style: 'margin-top:6px' }, pill(e.company + (e.region ? ' · ' + e.region : ''), 'blue'), e.function ? pill(e.function_detail || e.function, 'line') : null, pill(e.status || '可用', e.status && e.status !== '可用' ? 'red' : 'green')) });
   }
@@ -1735,7 +2031,7 @@ dl{margin:0}
     if (store && store.user && !document.querySelector('.overlay') && Date.now() - state.loadedAt > 60000) refresh(true);
   });
   document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') closeTop(); });
-  window.EDApp = { boot: boot, ready: boot(), importBills: function (files) { return prepareBills(files); } };
+  window.EDApp = { boot: boot, ready: boot(), importBills: function (files) { return prepareBills(files); }, settled: function () { return state.pending || Promise.resolve(); } };
 })();
 </script>
 </body>
