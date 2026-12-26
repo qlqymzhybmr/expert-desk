@@ -244,6 +244,11 @@ dl{margin:0}
     var last = tiers[tiers.length - 1];
     return Math.round((last.hours + Math.ceil((minutes - last.upto) / rule.step_minutes) * rule.step_minutes / 60) * 10000) / 10000;
   }
+  // 我方记账按少计：实际分钟向下取整到 15 分钟，最少记 0.25h。供应商按上面的规则往多里记，两者之间是协商空间。
+  function ourHours(minutes) {
+    if (minutes == null) return null;
+    return Math.max(0.25, Math.floor(minutes / 15 + 1e-9) * 0.25);
+  }
   // 取某一天生效的单价：费率表里生效日期不晚于该日的最后一条
   function unitPriceOn(vendor, date, overseas) {
     var rates = (vendor.rates || []).slice().sort(function (a, b) { return a.from < b.from ? -1 : 1; });
@@ -365,6 +370,7 @@ dl{margin:0}
       if (rec.date != null && !/^\d{4}-\d{2}-\d{2}$/.test(rec.date)) errs.push('日期格式应为 年-月-日');
       if (rec.minutes != null && !(Number.isInteger(rec.minutes) && rec.minutes > 0)) errs.push('时长必须是正整数分钟');
       if (rec.multiplier != null && !num(rec.multiplier)) errs.push('倍率必须是大于 0 的数字');
+      if (rec.agreed_hours != null && !num(rec.agreed_hours)) errs.push('对账确认时长必须是大于 0 的小时数');
     } else if (rec.type === 'user') {
       if (!rec.name) errs.push('缺姓名');
     } else if (rec.type === 'project') {
@@ -389,14 +395,18 @@ dl{margin:0}
     return out;
   };
 
-  // 访谈的计费时长和应付金额一律由这里算，不接受手填
+  // 访谈的金额一律由这里算，不接受手填。
+  // billable_hours / amount：我方口径。对过账并填了「对账确认时长」的按确认值，否则按实际时长少计。
+  // rule_hours / rule_amount：按供应商计费规则最多能记到多少，对账时用来判断账单是否在规则以内。
   Store.prototype.price = function (iv) {
     var vendor = this.get(iv.vendor_id);
     var unit = iv.unit_price != null ? iv.unit_price : (vendor ? unitPriceOn(vendor, iv.date, !!iv.overseas) : null);
-    var hours = vendor ? billableHours(iv.minutes, vendor.rule) : null;
-    if (iv.kind === '不收费') return { unit_price: unit, billable_hours: hours, amount: 0 };
-    var amount = (unit != null && hours != null && iv.multiplier != null) ? Math.round(unit * iv.multiplier * hours * 100) / 100 : null;
-    return { unit_price: unit, billable_hours: hours, amount: amount };
+    var agreed = iv.agreed_hours != null;
+    var hours = agreed ? iv.agreed_hours : ourHours(iv.minutes);
+    var cap = vendor ? billableHours(iv.minutes, vendor.rule) : null;
+    if (iv.kind === '不收费') return { unit_price: unit, billable_hours: hours, amount: 0, rule_hours: cap, rule_amount: 0, agreed: agreed };
+    function amt(h) { return (unit != null && h != null && iv.multiplier != null) ? Math.round(unit * iv.multiplier * h * 100) / 100 : null; }
+    return { unit_price: unit, billable_hours: hours, amount: amt(hours), rule_hours: cap, rule_amount: amt(cap), agreed: agreed };
   };
 
   // 保存：按文件分组；每个文件先取最新、逐条合并、自检、再写入；撞车就重来
@@ -627,7 +637,7 @@ dl{margin:0}
       var sim = Math.max(alike(bill.title, e.title), alike(bill.title, (e.company || '') + (e.title || '')), c.title_seen ? alike(bill.title, c.title_seen) : 0);
       if (e.title && squash(e.title).length >= 3 && squash(bill.title).indexOf(squash(e.title)) >= 0) sim = Math.max(sim, 0.85);
       var p = self.price(iv), score = sim * 60;
-      var equal = p.amount != null && Math.abs(p.amount - bill.amount_tax) <= 1;
+      var equal = (p.amount != null && Math.abs(p.amount - bill.amount_tax) <= 1) || (p.rule_amount != null && Math.abs(p.rule_amount - bill.amount_tax) <= 1); // 和我方口径或供应商规则口径一致都算对上
       if (equal) score += 30;
       else if (p.amount != null && bill.amount_tax > 0 && Math.abs(p.amount - bill.amount_tax) / bill.amount_tax <= 0.2) score += 10;
       if (iv.date && bill.service_month && iv.date.slice(0, 7) === bill.service_month) score += 15;
@@ -639,7 +649,7 @@ dl{margin:0}
 
   root.EDCore = Object.assign(X, { Store: Store, ApiError: ApiError, pathFor: pathFor, billableHours: billableHours, unitPriceOn: unitPriceOn,
     newId: newId, b64encode: b64encode, b64decode: b64decode, MAX_FILE_BYTES: MAX_FILE_BYTES, IMPORTED: IMPORTED,
-    readXlsx: readXlsx, parseBills: parseBills, findVendor: findVendor, alike: alike, ym: ym });
+    readXlsx: readXlsx, parseBills: parseBills, findVendor: findVendor, alike: alike, ym: ym, ourHours: ourHours });
 })(typeof globalThis !== 'undefined' ? globalThis : window);
 </script>
 
@@ -988,7 +998,7 @@ dl{margin:0}
       stats([
         { label: '候选专家', value: cands.length, sub: '待筛选 ' + cands.filter(function (c) { return c.stage === '待筛选'; }).length + ' · 备选 ' + cands.filter(function (c) { return c.stage === '备选'; }).length },
         { label: '已访谈', value: visited + ' 位 / ' + ivs.length + ' 场', sub: '已约 ' + cands.filter(function (c) { return c.stage === '已约'; }).length + ' 位' },
-        { label: '测算费用', value: money(sum(ivs, function (i) { return i._p.amount; })), sub: '计费 ' + hrs(sum(ivs, function (i) { return i._p.billable_hours; })) + '，按规则测算' },
+        { label: '我方金额', value: money(sum(ivs, function (i) { return i._p.amount; })), sub: '计时 ' + hrs(sum(ivs, function (i) { return i._p.billable_hours; })) + '，按少计' },
         { label: '待补信息', value: todo + ' 条', sub: todo ? '时长或倍率缺失，金额算不出' : '都齐了', warn: todo > 0 }]),
       h('div', { class: 'filters' }, sel('f-stage', 'stage', stageList, '全部状态'), sel('f-vendor', 'vendor', vendorList, '全部供应商'), sel('f-fn', 'fn', fnList, '全部职能'), count),
       tableHost);
@@ -1027,7 +1037,7 @@ dl{margin:0}
           h('div', { class: 'pc-nums' },
             h('div', {}, h('b', {}, cs.length), h('span', {}, '候选')),
             h('div', {}, h('b', {}, uniq(is.map(function (i) { return i.expert_id; })).length), h('span', {}, '已访')),
-            h('div', {}, h('b', {}, money(sum(is, function (i) { return i._p.amount; }))), h('span', {}, '测算费用'))));
+            h('div', {}, h('b', {}, money(sum(is, function (i) { return i._p.amount; }))), h('span', {}, '我方金额'))));
       }) : [h('div', { class: 'empty' }, '没有符合条件的项目。')]);
     };
     renderRows();
@@ -1039,7 +1049,7 @@ dl{margin:0}
         { label: '项目', value: ix.projects.length, sub: '进行中 ' + ix.projects.filter(function (p) { return p.status === '进行中'; }).length + ' 个' },
         { label: '候选记录', value: store.list('candidate').length, sub: store.list('expert').length + ' 位专家' },
         { label: '访谈', value: all.length + ' 场', sub: '计费 ' + hrs(sum(all, function (i) { return i._p.billable_hours; })) },
-        { label: '测算费用', value: money(sum(all, function (i) { return i._p.amount; })), sub: '账单已对上 ' + money(sum(matched, function (b) { return b.amount_tax; })) }]),
+        { label: '我方金额', value: money(sum(all, function (i) { return i._p.amount; })), sub: '账单已对上 ' + money(sum(matched, function (b) { return b.amount_tax; })) }]),
       host);
   }
   function editProject(p) {
@@ -1060,23 +1070,28 @@ dl{margin:0}
     if (!b) return { key: '未入账', tone: '', sum: 0 };
     var months = uniq(b.lines.map(function (x) { return x.posted_month; })).sort();
     if (est == null) return { key: '已入账', tone: 'blue', sum: b.sum, months: months };
-    var diff = Math.round((b.sum - est) * 100) / 100, even = Math.abs(diff) <= Math.max(1, est * 0.005);
-    return { key: even ? '已结清' : diff < 0 ? '部分入账' : '多于测算', tone: even ? 'green' : diff < 0 ? 'amber' : 'red', sum: b.sum, diff: even ? 0 : diff, months: months };
+    var diff = Math.round((b.sum - est) * 100) / 100, tol = Math.max(1, est * 0.005), cap = i._p.rule_amount;
+    if (Math.abs(diff) <= tol) return { key: '已结清', tone: 'green', sum: b.sum, diff: 0, months: months };
+    if (diff < 0) return { key: '部分入账', tone: 'amber', sum: b.sum, diff: diff, months: months };
+    // 账单比我方口径多：没超过供应商自己的计费规则就是可以协商的，超过了就是记错了
+    var within = cap != null && b.sum <= cap + tol;
+    return { key: within ? '规则内多记' : '超出规则', tone: within ? 'amber' : 'red', sum: b.sum, diff: diff, months: months, cap: cap };
   }
   function settleCell(i) {
     var s = settle(i);
     return [pill(s.key, s.tone), s.months && s.months.length ? h('div', { class: 't2 num' }, money(s.sum) + ' · ' + s.months.join('、') + ' 入账') : null,
-      s.diff ? h('div', { class: 't2 num' }, (s.diff < 0 ? '还差 ' : '多出 ') + money(Math.abs(s.diff))) : null];
+      s.diff ? h('div', { class: 't2 num' }, (s.diff < 0 ? '还差 ' : '比我方多 ') + money(Math.abs(s.diff)) + (s.key === '规则内多记' ? '，可协商' : '')) : null];
   }
   function ivLabel(i) {
     var e = store.get(i.expert_id), pj = store.get(i.project_id);
-    return (e ? e.company + ' · ' + e.title : '?') + '（' + (pj ? pj.name : '?') + '，' + (i.date || '日期未记') + '，测算 ' + money(i._p.amount) + '）';
+    return (e ? e.company + ' · ' + e.title : '?') + '（' + (pj ? pj.name : '?') + '，' + (i.date || '日期未记') + '，我方 ' + money(i._p.amount) + '）';
   }
   function diag(b, i) {
     var pr = i._p || store.price(i), parts = [];
     if (pr.amount == null) return '这场访谈缺时长或倍率，测算不出金额。';
     var d = b.amount_tax - pr.amount;
-    parts.push(Math.abs(d) <= 1 ? '金额一致' : '账单比测算' + (d > 0 ? '多 ' : '少 ') + money(Math.abs(d)));
+    parts.push(Math.abs(d) <= 1 ? '和我方金额一致' : '账单比我方' + (d > 0 ? '多 ' : '少 ') + money(Math.abs(d)));
+    if (d > 1 && pr.rule_amount != null) parts.push(b.amount_tax <= pr.rule_amount + 1 ? '没超过供应商规则上限 ' + money(pr.rule_amount) + '，可以协商' : '超过了供应商规则上限 ' + money(pr.rule_amount));
     if (b.multiplier != null && i.multiplier != null && Math.abs(b.multiplier - i.multiplier) > 0.001) parts.push('倍率不同：账单 ' + b.multiplier + '，我们记 ' + i.multiplier);
     if (b.hours != null && pr.billable_hours != null && Math.abs(b.hours - pr.billable_hours) > 0.01) parts.push('时长不同：账单 ' + b.hours + 'h，我们计费 ' + pr.billable_hours + 'h');
     return parts.join('；') + '。';
@@ -1155,7 +1170,8 @@ dl{margin:0}
           row('含税 / 未税', money(b.amount_tax) + ' / ' + money(b.amount_net)), row('类型', b.kind), row('备注', b.note),
           row('之前的批注', [b.ann_project, b.ann_hours ? '实际时长 ' + b.ann_hours : '', b.ann_multiplier ? '实际倍率 ' + b.ann_multiplier : '', b.ann_issue].filter(Boolean).join('；')), row('来自文件', b.source_file))),
         iv ? h('div', { class: 'box' }, h('h3', {}, '已对到这场访谈', h('button', { class: 'btn small', id: 'b-unlink', onclick: function () { return act([Object.assign({}, b, { interview_id: null, status: '未匹配' })], '取消账单匹配'); } }, '取消匹配')),
-          h('div', {}, ivLabel(iv)), h('div', { class: 'muted small' }, diag(b, iv))) : null,
+          h('div', {}, ivLabel(iv)), h('div', { class: 'muted small' }, diag(b, iv)),
+          h('div', { class: 'line', style: 'margin-top:8px' }, h('button', { class: 'btn small', id: 'b-fix-iv', onclick: function () { editInterview(iv); } }, '谈定了，去修正这场访谈的时长'))) : null,
         iv ? null : h('div', { class: 'box' }, h('h3', {}, '可能是这几场'), sugs.length ? sugs.map(function (s) { return option(s.interview); }) : h('div', { class: 'muted' }, '没找到相近的访谈，可以在下面手动搜。'),
           h('div', { class: 'label' }, '手动查找'), find, found),
         h('div', { class: 'box' }, h('h3', {}, '说明'), issue)),
@@ -1283,19 +1299,19 @@ dl{margin:0}
       count.textContent = '显示 ' + rows.length + ' / ' + all.length + ' 场';
       statHost.replaceChildren(stats([
         { label: '访谈场次', value: rows.length + ' 场', sub: uniq(rows.map(function (i) { return i.expert_id; })).length + ' 位专家' },
-        { label: '计费时长', value: hrs(sum(rows, function (i) { return i._p.billable_hours; })), sub: '实际 ' + Math.round(sum(rows, function (i) { return i.minutes; })) + ' 分钟' },
-        { label: '测算费用', value: money(sum(rows, function (i) { return i._p.amount; })), sub: rows.filter(function (i) { return i._p.amount == null; }).length + ' 场缺信息，未计入' },
+        { label: '我方计时', value: hrs(sum(rows, function (i) { return i._p.billable_hours; })), sub: '实际 ' + Math.round(sum(rows, function (i) { return i.minutes; })) + ' 分钟' },
+        { label: '我方金额', value: money(sum(rows, function (i) { return i._p.amount; })), sub: '按供应商规则最多 ' + money(sum(rows, function (i) { return i._p.rule_amount; })) + ' · ' + rows.filter(function (i) { return i._p.amount == null; }).length + ' 场缺信息' },
         { label: '账单已入账', value: money(sum(rows, function (i) { return settle(i).sum; })), sub: '未入账 ' + rows.filter(function (i) { return settle(i).key === '未入账'; }).length + ' 场 · 部分入账 ' + rows.filter(function (i) { return settle(i).key === '部分入账'; }).length + ' 场' }]));
-      tableHost.replaceChildren(table('ivs', [{ t: '日期', w: '11%' }, { t: '专家' }, { t: '项目', w: '11%' }, { t: '供应商', w: '10%' }, { t: '实际', r: 1 }, { t: '计费', r: 1 }, { t: '单价 × 倍率', r: 1 }, { t: '测算应付', r: 1 }, { t: '账单入账', w: '15%' }, { t: '录入人', cls: 'hide-sm' }], rows.map(function (i) {
+      tableHost.replaceChildren(table('ivs', [{ t: '日期', w: '11%' }, { t: '专家' }, { t: '项目', w: '11%' }, { t: '供应商', w: '10%' }, { t: '实际', r: 1 }, { t: '我方计时', r: 1 }, { t: '单价 × 倍率', r: 1 }, { t: '我方金额', r: 1 }, { t: '账单入账', w: '15%' }, { t: '录入人', cls: 'hide-sm' }], rows.map(function (i) {
         var e = store.get(i.expert_id), pj = store.get(i.project_id);
         return clickRow({ 'data-id': i.id }, function () { editInterview(i); }, [
           h('td', { class: 'num' }, i.date || h('span', { class: 'faint' }, i.date_note || '未记')),
           h('td', {}, h('div', { class: 't1' }, e ? e.title : '—'), h('div', { class: 't2' }, e ? e.company : '')),
           h('td', {}, pj ? pj.name : '—'), h('td', {}, vendorName(i.vendor_id)),
           h('td', { class: 'r num' }, i.minutes == null ? h('span', { class: 'need' }, '待补') : i.minutes + ' 分钟'),
-          h('td', { class: 'r num' }, hrs(i._p.billable_hours)),
+          h('td', { class: 'r num' }, hrs(i._p.billable_hours), i._p.agreed ? h('div', { class: 't2' }, '对账确认') : (i._p.rule_hours != null && i._p.rule_hours !== i._p.billable_hours ? h('div', { class: 't2' }, '规则上限 ' + hrs(i._p.rule_hours)) : null)),
           h('td', { class: 'r num' }, i.multiplier == null ? h('span', { class: 'need' }, '倍率待补') : money(i._p.unit_price) + ' × ' + i.multiplier),
-          h('td', { class: 'r' }, i.kind === '不收费' ? pill('不收费', 'line') : h('span', { class: 'money' }, money(i._p.amount))),
+          h('td', { class: 'r' }, i.kind === '不收费' ? pill('不收费', 'line') : [h('span', { class: 'money' }, money(i._p.amount)), !i._p.agreed && i._p.rule_amount != null && i._p.rule_amount !== i._p.amount ? h('div', { class: 't2 num' }, '上限 ' + money(i._p.rule_amount)) : null]),
           h('td', {}, settleCell(i)), h('td', { class: 'hide-sm muted' }, i.created_by)]);
       }), '没有符合条件的访谈。'));
     };
@@ -1308,13 +1324,13 @@ dl{margin:0}
         h('td', { class: 'r num' }, is.filter(function (i) { return settle(i).key === '未入账'; }).length || '—'), h('td', { class: 'r num' }, is.filter(function (i) { return i._p.amount == null; }).length || '—'));
     });
     return h('div', {},
-      h('div', { class: 'head' }, h('div', {}, h('h1', {}, '访谈与费用'), h('p', {}, '测算费用按费率表和计费规则算；「账单入账」是对账后每场实际对上的账单金额，跨月结算的会列出入账月份。点一行可以补时长、日期和倍率。'))),
+      h('div', { class: 'head' }, h('div', {}, h('h1', {}, '访谈与费用'), h('p', {}, '我方金额按少计：实际时长向下取到 15 分钟。供应商按自己的规则往多里记，表里同时列出规则上限；账单落在两者之间的标为「规则内多记」，可以去协商。对完账后点一行，填「对账确认时长」修正。'))),
       statHost,
       h('div', { class: 'filters' }, sel('f-project', 'project', ix.projects.map(function (x) { return { value: x.id, label: x.name }; }), '全部项目'), sel('f-month', 'month', months, '全部月份'),
-        sel('f-gap', 'gap', [{ value: 'yes', label: '只看缺信息的' }], '全部记录'), sel('f-settle', 'settle', ['未入账', '部分入账', '已结清', '多于测算', '已入账'], '全部入账状态'), count),
+        sel('f-gap', 'gap', [{ value: 'yes', label: '只看缺信息的' }], '全部记录'), sel('f-settle', 'settle', ['未入账', '部分入账', '已结清', '规则内多记', '超出规则', '已入账'], '全部入账状态'), count),
       tableHost,
       h('div', { class: 'panel' }, h('h2', {}, '按项目汇总'), h('div', { class: 'tw' }, h('table', { id: 'by-project' },
-        h('thead', {}, h('tr', {}, h('th', {}, '项目'), h('th', { class: 'r' }, '场次'), h('th', { class: 'r' }, '计费时长'), h('th', { class: 'r' }, '测算费用'), h('th', { class: 'r' }, '账单已入账'), h('th', { class: 'r' }, '未入账场次'), h('th', { class: 'r' }, '缺信息'))),
+        h('thead', {}, h('tr', {}, h('th', {}, '项目'), h('th', { class: 'r' }, '场次'), h('th', { class: 'r' }, '我方计时'), h('th', { class: 'r' }, '我方金额'), h('th', { class: 'r' }, '账单已入账'), h('th', { class: 'r' }, '未入账场次'), h('th', { class: 'r' }, '缺信息'))),
         h('tbody', {}, byProject)))));
   }
 
@@ -1328,7 +1344,7 @@ dl{margin:0}
     renderRows = function () {
       q = state.q.trim().toLowerCase();
       var rows = ix.vendors.filter(function (v) { return match(q, [v.name, v.legal_name, (v.aliases || []).join(' '), v.category]); });
-      tableHost.replaceChildren(table('vendors', [{ t: '供应商', w: '24%' }, { t: '国内 / 海外单价', w: '20%' }, { t: '计费规则' }, { t: '用量', w: '18%' }], rows.map(function (v) {
+      tableHost.replaceChildren(table('vendors', [{ t: '供应商', w: '24%' }, { t: '国内 / 海外单价', w: '20%' }, { t: '供应商的计费规则（对账上限）' }, { t: '用量', w: '18%' }], rows.map(function (v) {
         var cur = (v.rates || [])[v.rates.length - 1], old = (v.rates || []).slice(0, -1);
         var cs = store.list('candidate').filter(function (c) { return c.vendor_id === v.id; }), is = store.list('interview').filter(function (i) { return i.vendor_id === v.id; });
         return clickRow({ 'data-id': v.id }, function () { vendorDetail(v); }, [
@@ -1336,7 +1352,7 @@ dl{margin:0}
           h('td', {}, cur ? [h('div', { class: 'money' }, (cur.domestic != null ? money(cur.domestic) : '不接国内') + ' / ' + (cur.overseas != null ? money(cur.overseas) : '—')),
             old.map(function (o) { return h('div', { class: 't2 num' }, o.from + ' 起曾为 ' + (o.domestic != null ? money(o.domestic) : '—') + ' / ' + (o.overseas != null ? money(o.overseas) : '—')); })] : h('span', { class: 'faint' }, '未登记')),
           h('td', {}, ruleText(v.rule)),
-          h('td', {}, h('div', { class: 'num' }, cs.length + ' 位候选 · ' + is.length + ' 场访谈'), h('div', { class: 't2 num' }, '测算 ' + money(sum(is, function (i) { return store.price(i).amount; }))))]);
+          h('td', {}, h('div', { class: 'num' }, cs.length + ' 位候选 · ' + is.length + ' 场访谈'), h('div', { class: 't2 num' }, '我方金额 ' + money(sum(is, function (i) { return store.price(i).amount; }))))]);
       }), '没有符合条件的供应商。'));
     };
     renderRows();
@@ -1347,7 +1363,7 @@ dl{margin:0}
   function vendorDetail(v) {
     openDialog({ title: v.name, wide: false, body: h('div', {},
       h('div', { class: 'box' }, h('h3', {}, '基本信息'), h('div', {}, v.legal_name || '—'), h('div', { class: 'muted small' }, [v.category, (v.aliases || []).length ? '别名：' + v.aliases.join('、') : ''].filter(Boolean).join(' · '))),
-      h('div', { class: 'box' }, h('h3', {}, '单价版本'), (v.rates || []).length ? v.rates.map(function (r) { return h('div', { class: 'num' }, r.from + ' 起：国内 ' + (r.domestic != null ? money(r.domestic) : '—') + '，海外 ' + (r.overseas != null ? money(r.overseas) : '—')); }) : h('div', { class: 'muted' }, '未登记')),
+      h('div', { class: 'box' }, h('h3', {}, '单价版本'), (v.rates || []).length ? v.rates.map(function (r) { return h('div', {}, h('div', { class: 'num' }, r.from + ' 起：国内 ' + (r.domestic != null ? money(r.domestic) : '—') + '，海外 ' + (r.overseas != null ? money(r.overseas) : '—')), r.note ? h('div', { class: 'muted small' }, r.note) : null); }) : h('div', { class: 'muted' }, '未登记')),
       v.contacts ? h('div', { class: 'box' }, h('h3', {}, '联系方式'), h('div', { class: 'pre' }, v.contacts)) : null,
       v.note ? h('div', { class: 'box' }, h('h3', {}, '备注'), h('div', { class: 'pre' }, v.note)) : null) });
   }
@@ -1545,20 +1561,24 @@ dl{margin:0}
       date: h('input', { type: 'date', id: 'i-date', value: iv.date || '' }),
       minutes: h('input', { type: 'number', id: 'i-minutes', min: '1', step: '1', value: iv.minutes == null ? '' : iv.minutes, placeholder: '实际聊了多少分钟' }),
       mult: h('input', { type: 'number', id: 'i-multiplier', step: '0.05', min: '0', value: iv.multiplier == null ? '' : iv.multiplier }),
-      kind: h('select', { id: 'i-kind' }, options(['访谈', '不收费'], iv.kind || '访谈'))
+      kind: h('select', { id: 'i-kind' }, options(['访谈', '不收费'], iv.kind || '访谈')),
+      agreed: h('input', { type: 'number', id: 'i-agreed', step: '0.05', min: '0', value: iv.agreed_hours == null ? '' : iv.agreed_hours, placeholder: '对完账后再填，平时留空' })
     };
     var preview = h('div', { class: 'hint', id: 'i-preview' });
-    function draft() { return Object.assign({}, iv, { date: f.date.value || null, minutes: numOrNull(f.minutes.value), multiplier: numOrNull(f.mult.value), kind: f.kind.value }); }
+    function draft() { return Object.assign({}, iv, { date: f.date.value || null, minutes: numOrNull(f.minutes.value), multiplier: numOrNull(f.mult.value), kind: f.kind.value, agreed_hours: numOrNull(f.agreed.value) }); }
     function show() {
       var d = draft(), p = store.price(d);
-      preview.textContent = d.kind === '不收费' ? '这一场不收费。' : p.amount == null ? '填好时长和倍率后，这里显示计费时长和测算应付。'
-        : '计费 ' + hrs(p.billable_hours) + '，' + money(p.unit_price) + ' × ' + d.multiplier + ' × ' + hrs(p.billable_hours) + ' = ' + money(p.amount);
+      var line = money(p.unit_price) + ' × ' + d.multiplier + ' × ' + hrs(p.billable_hours) + ' = ' + money(p.amount);
+      preview.textContent = d.kind === '不收费' ? '这一场不收费。' : p.amount == null ? '填好时长和倍率后，这里显示我方金额和供应商规则上限。'
+        : p.agreed ? '按对账确认的 ' + hrs(p.billable_hours) + ' 计：' + line
+        : '我方按少计 ' + hrs(p.billable_hours) + '：' + line + (p.rule_amount != null && p.rule_amount !== p.amount ? '；供应商规则上限 ' + hrs(p.rule_hours) + '，' + money(p.rule_amount) : '');
     }
-    [f.date, f.minutes, f.mult, f.kind].forEach(function (el) { el.addEventListener('input', show); el.addEventListener('change', show); });
+    [f.date, f.minutes, f.mult, f.kind, f.agreed].forEach(function (el) { el.addEventListener('input', show); el.addEventListener('change', show); });
     show();
     openDialog({ title: (isNew ? '记录访谈' : '修改访谈') + ' · ' + (pj ? pj.name : ''), sub: h('div', { class: 'muted small' }, expertName(e) + ' · ' + vendorName(iv.vendor_id)), after: after,
       body: h('div', { class: 'form' }, h('label', { for: 'i-date' }, '日期'), f.date, h('label', { for: 'i-minutes' }, '实际时长（分钟）'), f.minutes,
-        h('label', { for: 'i-multiplier' }, '倍率'), f.mult, h('label', { for: 'i-kind' }, '类型'), f.kind, preview,
+        h('label', { for: 'i-multiplier' }, '倍率'), f.mult, h('label', { for: 'i-kind' }, '类型'), f.kind,
+        h('label', { for: 'i-agreed' }, '对账确认时长'), f.agreed, h('div', { class: 'hint' }, '单位是小时。和供应商对完账、谈定最终计费时长后填在这里，金额就按它算；实际时长照原样保留。'), preview,
         iv.date_note || iv.minutes_note ? h('div', { class: 'hint' }, '表里原来写的是：' + [iv.date_note, iv.minutes_note].filter(Boolean).join('，')) : null,
         isNew ? null : h('div', { class: 'hint' }, '录入人 ' + iv.created_by)),
       onSave: function () {
