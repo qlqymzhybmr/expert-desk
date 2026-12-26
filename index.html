@@ -156,7 +156,12 @@ mark{background:#ffe28a;color:inherit;border-radius:2px;padding:0 1px}
 .reader{max-height:56vh;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 16px}
 .nl{margin:2px 0;overflow-wrap:anywhere;white-space:pre-wrap}
 .nl.h{font-weight:700;color:var(--ink);margin-top:12px}
-.nl.tr{font-size:12px;color:var(--body);background:#f7f9fd;border-radius:4px;padding:1px 6px;font-variant-numeric:tabular-nums}
+.nl .mk{color:var(--muted);font-variant-numeric:tabular-nums}
+.tblwrap{overflow:auto;margin:8px 0 10px}
+table.nt{width:auto;min-width:55%;max-width:100%;border-collapse:collapse;font-size:12.5px;background:#fff}
+table.nt td{border:1px solid #d5deee;padding:5px 10px;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}
+table.nt tbody tr:last-child td{border-bottom:1px solid #d5deee}
+table.nt tr.first td{background:#f1f5fc;color:var(--ink);font-weight:600}
 .banner{background:var(--soft);border:1px solid #c5d5f5;color:#1e44b8;border-radius:10px;padding:9px 14px;margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 
 /* 待补 */
@@ -593,7 +598,7 @@ dl{margin:0}
         g.forEach(function (w) { for (var i = low.indexOf(w); i >= 0; i = low.indexOf(w, i + w.length)) { found = true; count++; if (first < 0 || i < first) first = i; } });
         return found;
       });
-      if (all) out.texts.push({ note: n, count: count, snippet: body.text.slice(Math.max(0, first - 50), first + 110).replace(/\s+/g, ' ') });
+      if (all) out.texts.push({ note: n, count: count, snippet: body.text.slice(Math.max(0, first - 50), first + 110).replace(/\u2063|## /g, '').replace(/\s+/g, ' ') });
     });
     out.claims.sort(function (a, b) { return b.score - a.score || ((b.note.date || '') < (a.note.date || '') ? -1 : 1); });
     out.texts.sort(function (a, b) { return b.count - a.count; });
@@ -1507,6 +1512,35 @@ dl{margin:0}
       tabs, host);
   }
 
+  // 把存下来的正文还原成原来的样子：
+  //   `## ` 开头 = 小标题；行首每两个空格 = 一级缩进；U+2063 前面是 Word 自动生成的列表编号
+  //   连续的 `| a | b |` 行 = 一张表格，格内 U+2028 = 分段，tspans 里记着哪一行有横向合并
+  function renderBody(body, words) {
+    var src = body.text.split('\n'), spans = body.tspans || {}, out = [], i = 0;
+    function cell(s) { var kids = []; s.split('\u2028').forEach(function (part, k) { if (k) kids.push(h('br', {})); kids = kids.concat(marked(part, words)); }); return kids; }
+    while (i < src.length) {
+      var line = src[i];
+      if (line.charAt(0) === '|') {
+        var rows = [];
+        for (; i < src.length && src[i].charAt(0) === '|'; i++) {
+          var inner = src[i].slice(1, -1), sp = spans[String(i)] || [];
+          rows.push(h('tr', { class: rows.length ? null : 'first' }, inner.slice(1, inner.length - 1).split(' | ').map(function (c, k) { return h('td', { colspan: sp[k] > 1 ? String(sp[k]) : null }, cell(c)); })));
+        }
+        out.push(h('div', { class: 'tblwrap' }, h('table', { class: 'nt' }, h('tbody', {}, rows))));
+        continue;
+      }
+      i++;
+      if (!line.trim()) continue;
+      var bold = /^## /.test(line);
+      if (bold) line = line.slice(3);
+      var indent = (line.match(/^ */)[0].length / 2) | 0, mk = null, at;
+      line = line.replace(/^ +/, '');
+      if ((at = line.indexOf('\u2063')) >= 0) { mk = line.slice(0, at); line = line.slice(at + 1).replace(/^ /, ''); }
+      out.push(h('div', { class: 'nl' + (bold ? ' h' : ''), style: indent ? 'padding-left:' + indent * 20 + 'px' : null }, mk ? h('span', { class: 'mk' }, mk + ' ') : null, marked(line, words)));
+    }
+    return out;
+  }
+
   // 读一场纪要：摘要、观点、原文（命中的词标黄），可以改可信度和标签、改关联的专家
   function openNote(id, o) {
     var n = store.get(id); if (!n) return;
@@ -1514,10 +1548,7 @@ dl{margin:0}
     if (!store.packsLoaded) { ensurePacks(); state.pending.then(function () { openNote(id, o); }); return; }
     var body = store.textOf(id), pj = store.get(n.project_id), e = store.get(n.expert_id), c = n.credibility || {}, words = (o.words || []).concat(o.quote ? [o.quote] : []);
     var again = function () { openNote(id, o); };
-    var lines = body ? body.text.split('\n').map(function (line) {
-      var cls = /^## /.test(line) ? 'nl h' : /^\|/.test(line) ? 'nl tr' : 'nl';
-      return h('div', { class: cls }, marked(line.replace(/^## /, ''), words));
-    }) : [h('div', { class: 'muted' }, '这场纪要的正文没有读到。')];
+    var lines = body ? renderBody(body, words) : [h('div', { class: 'muted' }, '这场纪要的正文没有读到。')];
     var ov = openDialog({ id: 'note', wide: true, title: n.heading || '纪要',
       sub: h('div', { class: 'tags', style: 'margin-top:6px' }, pj ? pill(pj.name, 'blue') : null, credPill(n), n.kind ? pill(n.kind, 'line') : null, n.date ? pill(n.date + (n.time ? ' ' + n.time : ''), 'line') : null, n.vendor_id ? pill(vendorName(n.vendor_id), 'line') : null),
       body: h('div', {},
@@ -1531,6 +1562,9 @@ dl{margin:0}
           h('div', { class: 'tags', style: 'margin-top:10px' }, (n.subjects || []).map(function (x) { return pill(x, 'blue'); }), (n.topics || []).map(function (x) { return pill(x, 'line'); }))),
         body && (body.claims || []).length ? h('div', { class: 'box', id: 'note-claims' }, h('h3', {}, '观点和数据点 · ' + body.claims.length + ' 条'), body.claims.map(function (x) {
           return h('div', { class: 'rv' }, h('div', {}, marked(x.text, o.words || [])), x.quote ? h('div', { class: 'faint small' }, '原话：「' + x.quote + '」') : null);
+        })) : null,
+        body && (body.comments || []).length ? h('div', { class: 'box', id: 'note-comments' }, h('h3', {}, 'Word 批注 · ' + body.comments.length + ' 条'), body.comments.map(function (x) {
+          return h('div', { class: 'rv' }, h('div', {}, x.text), h('div', { class: 'faint small' }, [x.by, x.on ? '批在：' + x.on : ''].filter(Boolean).join(' · ')));
         })) : null,
         h('div', { class: 'box' }, h('h3', {}, '原文', n.link ? h('a', { href: n.link, target: '_blank', rel: 'noopener noreferrer', class: 'small' }, '打开转写链接') : null), h('div', { class: 'reader', id: 'note-text' }, lines))) });
     var first = ov.querySelector('#note-text mark');
