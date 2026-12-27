@@ -164,6 +164,15 @@ table.nt tbody tr:last-child td{border-bottom:1px solid #d5deee}
 table.nt tr.first td{background:#f1f5fc;color:var(--ink);font-weight:600}
 .banner{background:var(--soft);border:1px solid #c5d5f5;color:#1e44b8;border-radius:10px;padding:9px 14px;margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 
+.grp{border-bottom:1px solid var(--line)}
+.grp:last-child{border-bottom:0}
+.grp-h{display:flex;gap:10px;align-items:baseline;padding:13px 18px 2px;font-size:14.5px;color:var(--ink)}
+.grp-h span{font-size:12px;color:var(--muted)}
+.grp-th{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:9px 18px 2px}
+.warnnote{font-size:12px;color:#b45309}
+.res.cl{padding:7px 18px 9px 30px;border-bottom:0}
+.grp-bar{display:flex;justify-content:flex-end;padding:8px 14px;border-bottom:1px solid var(--line2);background:#fafbfe}
+
 /* 待补 */
 .todo-group{padding:12px 18px;border-bottom:1px solid var(--line2)}
 .todo-group:last-child{border-bottom:0}
@@ -898,6 +907,8 @@ dl{margin:0}
     o.issues = store.list('issue');
     // 账单：每场访谈已经入账了多少、分别在哪几个月
     o.bills = store.list('bill'); o.billed = new Map(); o.sug = new Map();
+    var sm = o.bills.map(function (b) { return b.service_month; }).filter(Boolean).sort();
+    o.billSpan = { min: sm[0] || '', max: sm[sm.length - 1] || '' }; // 已导入的账单覆盖了哪些月份的访谈
     o.bills.forEach(function (b) {
       if (b.status !== '已匹配' || !b.interview_id) return;
       if (!o.billed.has(b.interview_id)) o.billed.set(b.interview_id, { sum: 0, lines: [] });
@@ -1246,8 +1257,18 @@ dl{margin:0}
   function settle(i) {
     var b = ix.billed.get(i.id) || null, est = i._p.amount;
     if (i.kind === '不收费') return { key: '不收费', tone: 'line', sum: b ? b.sum : 0 };
-    if (!b) return { key: '未入账', tone: '', sum: 0 };
+    if (!b) {
+      // 没有账单：先看是不是账单还没到，或者早于已导入的账单
+      var m = (i.date || '').slice(0, 7), sp = ix.billSpan;
+      if (m && sp.max && m > sp.max) return { key: '账单未到', tone: 'line', sum: 0 };
+      if (m && sp.min && m < sp.min) return { key: '早于已导入账单', tone: 'line', sum: 0 };
+      return { key: '未入账', tone: '', sum: 0 };
+    }
     var months = uniq(b.lines.map(function (x) { return x.posted_month; })).sort();
+    // 历史账单你当时逐行批注过：没写问题的算已核对，按账单结清；写了问题的单列出来等确认
+    var doubt = b.lines.filter(function (x) { return x.review === '有疑问'; }).length, okd = b.lines.filter(function (x) { return x.review === '已核'; }).length;
+    if (doubt) return { key: '当时有疑问', tone: 'amber', sum: b.sum, months: months, note: '账单上当时标了问题，后来是否更正请确认' };
+    if (okd === b.lines.length) return { key: '已结清', tone: 'green', sum: b.sum, months: months, note: '当时已核对' };
     if (est == null) return { key: '已入账', tone: 'blue', sum: b.sum, months: months };
     var diff = Math.round((b.sum - est) * 100) / 100, tol = Math.max(1, est * 0.005), cap = i._p.rule_amount;
     if (Math.abs(diff) <= tol) return { key: '已结清', tone: 'green', sum: b.sum, diff: 0, months: months };
@@ -1259,7 +1280,7 @@ dl{margin:0}
   function settleCell(i) {
     var s = settle(i);
     return [pill(s.key, s.tone), s.months && s.months.length ? h('div', { class: 't2 num' }, money(s.sum) + ' · ' + s.months.join('、') + ' 入账') : null,
-      s.diff ? h('div', { class: 't2 num' }, (s.diff < 0 ? '还差 ' : '比我方多 ') + money(Math.abs(s.diff)) + (s.key === '规则内多记' ? '，可协商' : '')) : null];
+      s.diff ? h('div', { class: 't2 num' }, (s.diff < 0 ? '还差 ' : '比我方多 ') + money(Math.abs(s.diff)) + (s.key === '规则内多记' ? '，可协商' : '')) : null, s.note ? h('div', { class: 't2' }, s.note) : null];
   }
   function ivLabel(i) {
     var e = store.get(i.expert_id), pj = store.get(i.project_id);
@@ -1286,7 +1307,7 @@ dl{margin:0}
     renderRows = function () {
       var q = state.q.trim().toLowerCase(), f = state.f;
       var rows = bills.filter(function (b) {
-        return (!f.month || b.posted_month === f.month) && (!f.req || b.requester === f.req) && (!f.vendor || b.vendor_id === f.vendor) && (!f.status || b.status === f.status) &&
+        return (!f.month || b.posted_month === f.month) && (!f.req || b.requester === f.req) && (!f.vendor || b.vendor_id === f.vendor) && (!f.status || b.status === f.status) && (!f.bproject || (b.project_id || '-') === f.bproject) && (!f.breview || (b.review || '没批注') === f.breview) &&
           match(q, [b.title, b.topic, b.vendor_raw, b.requester, b.ann_project, b.ann_issue, b.issue]);
       }).sort(function (a, b) { return a.posted_month === b.posted_month ? (a.vendor_raw < b.vendor_raw ? -1 : 1) : ((b.posted_month || '') < (a.posted_month || '') ? -1 : 1); });
       var done = rows.filter(function (b) { return b.status === '已匹配'; });
@@ -1298,14 +1319,16 @@ dl{margin:0}
         { label: '还没核对', value: rows.filter(function (b) { return b.status === '未匹配'; }).length + ' 行', sub: '点一行处理' }]));
       tableHost.replaceChildren(table('bills', [{ t: '入账 / 所属月份', w: '11%' }, { t: '供应商', w: '9%' }, { t: '账单上的专家 · 话题' }, { t: '需求人', w: '7%' }, { t: '时长 × 倍率', r: 1 }, { t: '含税金额', r: 1 }, { t: '核对', w: '29%' }], rows.slice(0, 400).map(function (b) {
         var iv = b.interview_id ? store.get(b.interview_id) : null, cell, s;
-        if (b.status === '已匹配' && iv) cell = [pill('已匹配', 'green'), h('div', { class: 't2' }, ivLabel(iv))];
-        else if (b.status === '不计') cell = [pill('不计', 'line'), b.issue ? h('div', { class: 't2' }, b.issue) : null];
+        var rv = b.review === '已核' ? pill('当时已核', 'line') : b.review === '有疑问' ? pill('当时有疑问', 'amber') : null;
+        if (b.status === '已匹配' && iv) cell = [pill('已匹配', 'green'), rv, h('div', { class: 't2' }, ivLabel(iv))];
+        else if (b.status === '不计') cell = [pill('不计', 'line'), rv, b.issue ? h('div', { class: 't2' }, b.issue) : null];
+        else if (b.hint) cell = [pill('未匹配'), rv, h('div', { class: 't2' }, b.hint)];
         else if ((s = sugFor(b)[0])) cell = [pill(s.sure ? '建议 · 把握高' : '建议', s.sure ? 'blue' : 'amber'), h('div', { class: 't2' }, ivLabel(s.interview))];
         else cell = [pill('未匹配'), h('div', { class: 't2' }, '没找到相近的访谈')];
         return clickRow({ 'data-id': b.id }, function () { billDialog(b); }, [
           h('td', { class: 'num' }, h('div', { class: 't1' }, b.posted_month || '—'), h('div', { class: 't2' }, '所属 ' + (b.service_month || '—'))),
           h('td', {}, b.vendor_id ? vendorName(b.vendor_id) : b.vendor_raw),
-          h('td', {}, h('div', { class: 't1' }, b.title || '—'), h('div', { class: 't2' }, [b.topic, b.kind && b.kind !== '普通咨询' ? b.kind : '', b.ann_project ? '批注：' + b.ann_project : ''].filter(Boolean).join(' · ')),
+          h('td', {}, h('div', { class: 't1' }, b.title || '—'), h('div', { class: 't2' }, [store.get(b.project_id) ? '【' + store.get(b.project_id).name + '】' : '', b.topic, b.kind && b.kind !== '普通咨询' ? b.kind : '', b.ann_project ? '批注：' + b.ann_project : ''].filter(Boolean).join(' · ')),
             b.ann_issue && b.ann_issue !== '无' ? h('div', { class: 't2 need' }, b.ann_issue) : null,
             ix.twins.has(b.id) ? h('div', { class: 't2 need' }, '同月还有一行金额相同、写法相近，可能是同一笔') : null),
           h('td', {}, b.requester), h('td', { class: 'r num' }, (b.hours == null ? '—' : b.hours + 'h') + ' × ' + (b.multiplier == null ? '—' : b.multiplier)),
@@ -1321,16 +1344,33 @@ dl{margin:0}
           h('button', { class: 'btn primary', id: 'import-bill', onclick: function () { if (file.click) file.click(); } }, icon('upload', 14), '导入账单'))),
       statHost,
       h('div', { class: 'filters' }, sel('f-month', 'month', uniq(bills.map(function (b) { return b.posted_month; })).sort().reverse(), '全部入账月份'), sel('f-req', 'req', uniq(bills.map(function (b) { return b.requester; })).sort(), '全部需求人'),
-        sel('f-bvendor', 'vendor', uniq(bills.map(function (b) { return b.vendor_id; })).map(function (id) { return { value: id, label: vendorName(id) }; }), '全部供应商'), sel('f-bstatus', 'status', ['未匹配', '已匹配', '不计'], '全部核对状态'), count),
-      tableHost);
+        sel('f-bvendor', 'vendor', uniq(bills.map(function (b) { return b.vendor_id; })).map(function (id) { return { value: id, label: vendorName(id) }; }), '全部供应商'), sel('f-bstatus', 'status', ['未匹配', '已匹配', '不计'], '全部核对状态'),
+        sel('f-bproject', 'bproject', ix.projects.filter(function (x) { return bills.some(function (b) { return b.project_id === x.id; }); }).map(function (x) { return { value: x.id, label: x.name }; }).concat([{ value: '-', label: '未归到项目' }]), '全部项目'),
+        sel('f-breview', 'breview', ['已核', '有疑问', '没批注'], '当时的批注'), count),
+      tableHost,
+      (function () {
+        // 按项目、按半年汇总账单金额（用入账月份），做预算时直接看这张
+        function half(m) { return m ? m.slice(0, 4) + (Number(m.slice(5, 7)) <= 6 ? ' 上半年' : ' 下半年') : '月份不明'; }
+        var halves = uniq(bills.map(function (b) { return half(b.posted_month); })).sort(), rows = ix.projects.map(function (x) { return [x.name, bills.filter(function (b) { return b.project_id === x.id && b.status !== '不计'; })]; })
+          .concat([['未归到项目', bills.filter(function (b) { return !store.get(b.project_id) && b.status !== '不计'; })]]).filter(function (r) { return r[1].length; });
+        return h('div', { class: 'panel', id: 'bill-projects' }, h('h2', {}, '按项目汇总', h('span', {}, '含税金额，按入账月份分上下半年；标为不计的不算')), h('div', { class: 'tw' }, h('table', {},
+          h('thead', {}, h('tr', {}, h('th', {}, '项目'), h('th', { class: 'r' }, '账单行'), halves.map(function (x) { return h('th', { class: 'r' }, x); }), h('th', { class: 'r' }, '合计'))),
+          h('tbody', {}, rows.map(function (r) {
+            return h('tr', {}, h('td', {}, h('span', { class: 't1' }, r[0])), h('td', { class: 'r num' }, r[1].length),
+              halves.map(function (x) { var v = sum(r[1].filter(function (b) { return half(b.posted_month) === x; }), function (b) { return b.amount_tax; }); return h('td', { class: 'r num' }, v ? money(v) : '—'); }),
+              h('td', { class: 'r' }, h('span', { class: 'money' }, money(sum(r[1], function (b) { return b.amount_tax; })))));
+          }).concat([h('tr', {}, h('td', {}, h('b', {}, '合计')), h('td', { class: 'r num' }, sum(rows, function (r) { return r[1].length; })),
+            halves.map(function (x) { return h('td', { class: 'r num' }, money(sum(bills.filter(function (b) { return b.status !== '不计' && half(b.posted_month) === x; }), function (b) { return b.amount_tax; }))); }),
+            h('td', { class: 'r' }, h('span', { class: 'money' }, money(sum(bills.filter(function (b) { return b.status !== '不计'; }), function (b) { return b.amount_tax; })))))])))));
+      })());
   }
   function acceptSure(list) {
-    return act(list.map(function (b) { return Object.assign({}, b, { interview_id: sugFor(b)[0].interview.id, status: '已匹配', matched_by: store.user, matched_at: today() }); }), '接受 ' + list.length + ' 条账单匹配');
+    return act(list.map(function (b) { var i = sugFor(b)[0].interview; return Object.assign({}, b, { interview_id: i.id, project_id: i.project_id, expert_id: i.expert_id, hint: null, status: '已匹配', matched_by: store.user, matched_at: today() }); }), '接受 ' + list.length + ' 条账单匹配');
   }
   function billDialog(b) {
     var iv = b.interview_id ? store.get(b.interview_id) : null, sugs = iv ? [] : sugFor(b);
     var issue = h('input', { type: 'text', id: 'b-issue', value: b.issue || '', placeholder: '问题或说明，例如：倍率应为 1.4 / 不是这个库里的访谈', style: 'width:100%' });
-    function link(i) { return act([Object.assign({}, b, { interview_id: i.id, status: '已匹配', issue: issue.value.trim(), matched_by: store.user, matched_at: today() })], '账单对到访谈 ' + (b.title || '')); }
+    function link(i) { return act([Object.assign({}, b, { interview_id: i.id, project_id: i.project_id, expert_id: i.expert_id, hint: null, status: '已匹配', issue: issue.value.trim(), matched_by: store.user, matched_at: today() })], '账单对到访谈 ' + (b.title || '')); }
     function option(i) {
       return h('div', { class: 'sug' }, h('div', {}, h('div', {}, ivLabel(i)), h('div', { class: 'muted small' }, diag(b, i))), h('button', { class: 'btn small pick', onclick: function () { return link(i); } }, '对到这场'));
     }
@@ -1351,10 +1391,12 @@ dl{margin:0}
         iv ? h('div', { class: 'box' }, h('h3', {}, '已对到这场访谈', h('button', { class: 'btn small', id: 'b-unlink', onclick: function () { return act([Object.assign({}, b, { interview_id: null, status: '未匹配' })], '取消账单匹配'); } }, '取消匹配')),
           h('div', {}, ivLabel(iv)), h('div', { class: 'muted small' }, diag(b, iv)),
           h('div', { class: 'line', style: 'margin-top:8px' }, h('button', { class: 'btn small', id: 'b-fix-iv', onclick: function () { editInterview(iv); } }, '谈定了，去修正这场访谈的时长'))) : null,
+        b.hint && !iv ? h('div', { class: 'msg info' }, '整理历史账单时没能确定：' + b.hint) : null,
         iv ? null : h('div', { class: 'box' }, h('h3', {}, '可能是这几场'), sugs.length ? sugs.map(function (s) { return option(s.interview); }) : h('div', { class: 'muted' }, '没找到相近的访谈，可以在下面手动搜。'),
           h('div', { class: 'label' }, '手动查找'), find, found),
         h('div', { class: 'box' }, h('h3', {}, '说明'), issue)),
-      actions: [h('button', { class: 'btn', id: 'b-skip', onclick: function () { return act([Object.assign({}, b, { interview_id: null, status: '不计', issue: issue.value.trim() })], '账单标为不计'); } }, '标为不计'),
+      actions: [b.review === '有疑问' ? h('button', { class: 'btn', id: 'b-ok', onclick: function () { return act([Object.assign({}, b, { review: '已核', issue: issue.value.trim() })], '账单当时的问题已解决'); } }, '当时的问题已解决') : null,
+        h('button', { class: 'btn', id: 'b-skip', onclick: function () { return act([Object.assign({}, b, { interview_id: null, status: '不计', issue: issue.value.trim() })], '账单标为不计'); } }, '标为不计'),
         h('button', { class: 'btn', id: 'b-note', onclick: function () { return act([Object.assign({}, b, { issue: issue.value.trim() })], '账单说明'); } }, '只保存说明')] });
   }
   async function pickFiles(list) {
@@ -1447,6 +1489,42 @@ dl{margin:0}
     var out = []; m.forEach(function (x) { out.push(x); });
     return out.sort(function (a, b) { return b.score - a.score; }).slice(0, 120);
   }
+  // 归拢显示：按「讲的是谁」分组，组内按话题；排序看可信度、是否团队确认、是否一手（专家讲自己公司）、新旧。结论不替人下。
+  function sameOrg(a, b) {
+    if (!a || !b) return false;
+    a = String(a).toLowerCase(); b = String(b).toLowerCase();
+    if (a === b || a.indexOf(b) >= 0 || b.indexOf(a) >= 0) return true;
+    return store.vocab('aliases').some(function (g) { var l = g.map(function (x) { return String(x).toLowerCase(); }); return l.indexOf(a) >= 0 && l.indexOf(b) >= 0; });
+  }
+  function weigh(x) {
+    var n = x.note, c = n.credibility || {}, e = store.get(n.expert_id);
+    x.first = !!(e && sameOrg(e.company, x.claim.subject));
+    x.sure = c.source === '团队标注' || !!n.cred_confirmed;
+    x.w = (({ '高': 30, '中': 20, '低': 10 })[c.level] || 15) + (x.sure ? 8 : 0) + (x.first ? 6 : 0) + (n.date ? (Number(n.date.slice(0, 4)) - 2024) * 2 + Number(n.date.slice(5, 7)) / 6 : 0);
+    return x;
+  }
+  function groupedClaims(list, words, open) {
+    var bySubject = {}, order = [];
+    list.forEach(function (x) { weigh(x); var s = x.claim.subject || '没标主体'; if (!bySubject[s]) { bySubject[s] = []; order.push(s); } bySubject[s].push(x); });
+    order.sort(function (a, b) { return bySubject[b].length - bySubject[a].length; });
+    return order.slice(0, 20).map(function (s) {
+      var items = bySubject[s], topics = {}, torder = [];
+      items.forEach(function (x) { var k = x.claim.topic || '其他'; if (!topics[k]) { topics[k] = []; torder.push(k); } topics[k].push(x); });
+      torder.sort(function (a, b) { return topics[b].length - topics[a].length; });
+      return h('div', { class: 'grp', 'data-subject': s },
+        h('div', { class: 'grp-h' }, h('b', {}, s), h('span', {}, items.length + ' 条 · ' + uniq(items.map(function (x) { return x.note.expert_id || x.note.id; })).length + ' 位专家')),
+        torder.map(function (k) {
+          var arr = topics[k].sort(function (a, b) { return b.w - a.w; }), nums = arr.filter(function (x) { return x.claim.kind === '数据'; });
+          var several = uniq(nums.map(function (x) { return x.note.expert_id || x.note.id; })).length > 1;
+          return h('div', { class: 'grp-t' }, h('div', { class: 'grp-th' }, pill(k, 'blue'), several ? h('span', { class: 'warnnote' }, '这里有 ' + nums.length + ' 条数字、来自不同的人，注意口径是否一致') : null),
+            arr.slice(0, 12).map(function (x) {
+              return h('button', { class: 'res cl', 'data-note': x.note.id, onclick: open(x.note, { words: words, quote: x.claim.quote }) }, h('div', { class: 'c' }, marked(x.claim.text, words)),
+                x.claim.quote ? h('div', { class: 'q' }, '「', marked(x.claim.quote, words), '」') : null,
+                h('div', { class: 'm' }, credPill(x.note), x.first ? pill('一手', 'green') : null, x.claim.kind ? pill(x.claim.kind, 'line') : null, h('span', {}, noteMeta(x.note))));
+            }), arr.length > 12 ? h('div', { class: 'muted small', style: 'padding:4px 18px 8px 30px' }, '这个话题还有 ' + (arr.length - 12) + ' 条，缩小范围可以看到') : null);
+        }));
+    });
+  }
   function addToProject(e, pid) {
     var prev = (ix.candsByExpert.get(e.id) || []).slice().sort(function (a, b) { return (b.updated_at || '') < (a.updated_at || '') ? -1 : 1; })[0] || {};
     return act([{ id: C.newId('c'), type: 'candidate', project_id: pid, expert_id: e.id, vendor_id: prev.vendor_id || null, overseas: !!prev.overseas, unit_price: null,
@@ -1466,11 +1544,12 @@ dl{margin:0}
       tabs.replaceChildren(tabBtn('claims', '观点', res.claims.length), tabBtn('texts', '原文', res.texts.length), tabBtn('experts', '专家', exps.length), tabBtn('all', '纪要', res.notes.length));
       var body;
       if (!ready) body = [h('div', { class: 'empty' }, '正在读取纪要正文，第一次会慢一点…')];
-      else if (state.ntab === 'claims') body = res.claims.length ? res.claims.slice(0, 150).map(function (x) {
+      else if (state.ntab === 'claims' && res.claims.length && state.ngroup !== false) body = [h('div', { class: 'grp-bar' }, h('button', { class: 'btn small', id: 'grp-toggle', onclick: function () { state.ngroup = false; draw(); } }, '改为逐条平铺'))].concat(groupedClaims(res.claims.slice(0, 400), words, open));
+      else if (state.ntab === 'claims') body = res.claims.length ? [h('div', { class: 'grp-bar' }, h('button', { class: 'btn small', id: 'grp-toggle', onclick: function () { state.ngroup = true; draw(); } }, '按讲的是谁归拢'))].concat(res.claims.slice(0, 150).map(function (x) {
         return h('button', { class: 'res', 'data-note': x.note.id, onclick: open(x.note, { words: words, quote: x.claim.quote }) },
           h('div', { class: 'c' }, marked(x.claim.text, words)), x.claim.quote ? h('div', { class: 'q' }, '「', marked(x.claim.quote, words), '」') : null,
           h('div', { class: 'm' }, credPill(x.note), x.claim.subject ? pill(x.claim.subject, 'blue') : null, x.claim.topic ? pill(x.claim.topic, 'line') : null, x.claim.kind ? pill(x.claim.kind, 'line') : null, h('span', {}, noteMeta(x.note))));
-      }) : [h('div', { class: 'empty' }, q ? '没有命中的观点。可以看看「原文」一栏，或者换个词。' : '输入关键词后，这里列出提炼过的观点和数据点。')];
+      })) : [h('div', { class: 'empty' }, q ? '没有命中的观点。可以看看「原文」一栏，或者换个词。' : '输入关键词后，这里列出提炼过的观点和数据点。')];
       else if (state.ntab === 'texts') body = res.texts.length ? res.texts.slice(0, 150).map(function (x) {
         return h('button', { class: 'res', 'data-note': x.note.id, onclick: open(x.note, { words: words }) }, h('div', { class: 'q', style: 'margin-top:0' }, '…', marked(x.snippet, words), '…'),
           h('div', { class: 'm' }, credPill(x.note), h('span', {}, '命中 ' + x.count + ' 处'), h('span', {}, noteMeta(x.note))));
@@ -1499,7 +1578,7 @@ dl{margin:0}
     function opts(m) { return Object.keys(m).sort(function (a, b) { return m[b] - m[a]; }).slice(0, 60).map(function (k) { return { value: k, label: k + '（' + m[k] + '）' }; }); }
     function fsel(id, key, list, blank) { return h('select', { id: id, 'aria-label': blank, onchange: function (e) { state.f[key] = e.target.value; draw(); } }, options(list, state.f[key] || '', blank)); }
     return h('div', {},
-      h('div', { class: 'head' }, h('div', {}, h('h1', {}, '纪要与观点'), h('p', {}, '所有访谈纪要都在这里。先搜「观点」（提炼过的结论和数据点，每条都带原话出处），不够再看「原文」；「专家」一栏按相关程度列出谁聊过这些。'))),
+      h('div', { class: 'head' }, h('div', {}, h('h1', {}, '纪要与观点'), h('p', {}, '所有访谈纪要都在这里。先搜「观点」：提炼过的结论和数据点按「讲的是谁、什么话题」归拢在一起，可信度高、团队确认过、专家讲自己公司的排在前面，每条都带原话出处；结论由你们自己判断。不够再看「原文」；「专家」一栏按相关程度列出谁聊过这些。'))),
       ctx ? h('div', { class: 'banner', id: 'ctx-banner' }, h('span', {}, '正在为「' + ctx.name + '」从库里找人：在「专家」一栏点按钮，直接加入这个项目的储备。'), h('button', { class: 'btn small', onclick: function () { openProject(ctx.id); } }, '回到项目')) : null,
       stats([
         { label: '纪要', value: all.length + ' 场', sub: uniq(all.map(function (n) { return n.expert_id; })).length + ' 位专家 · ' + uniq(all.map(function (n) { return n.project_id; })).length + ' 个项目' },
@@ -1703,7 +1782,7 @@ dl{margin:0}
       h('div', { class: 'head' }, h('div', {}, h('h1', {}, '访谈与费用'), h('p', {}, '我方金额按少计：实际时长向下取到 15 分钟。供应商按自己的规则往多里记，表里同时列出规则上限；账单落在两者之间的标为「规则内多记」，可以去协商。对完账后点一行，填「对账确认时长」修正。'))),
       statHost,
       h('div', { class: 'filters' }, sel('f-project', 'project', ix.projects.map(function (x) { return { value: x.id, label: x.name }; }), '全部项目'), sel('f-month', 'month', months, '全部月份'),
-        sel('f-gap', 'gap', [{ value: 'yes', label: '只看缺信息的' }], '全部记录'), sel('f-settle', 'settle', ['未入账', '部分入账', '已结清', '规则内多记', '超出规则', '已入账'], '全部入账状态'), count),
+        sel('f-gap', 'gap', [{ value: 'yes', label: '只看缺信息的' }], '全部记录'), sel('f-settle', 'settle', ['未入账', '账单未到', '早于已导入账单', '部分入账', '已结清', '当时有疑问', '规则内多记', '超出规则', '已入账'], '全部入账状态'), count),
       tableHost,
       h('div', { class: 'panel' }, h('h2', {}, '按项目汇总'), h('div', { class: 'tw' }, h('table', { id: 'by-project' },
         h('thead', {}, h('tr', {}, h('th', {}, '项目'), h('th', { class: 'r' }, '场次'), h('th', { class: 'r' }, '我方计时'), h('th', { class: 'r' }, '我方金额'), h('th', { class: 'r' }, '账单已入账'), h('th', { class: 'r' }, '未入账场次'), h('th', { class: 'r' }, '缺信息'))),
@@ -1753,7 +1832,6 @@ dl{margin:0}
       groups[k].push(x);
     });
     var mine = ix.todos.filter(function (x) { return x.who === store.user; }).length;
-    var open = ix.bills.filter(function (b) { return b.status === '未匹配'; }).length;
     return h('div', {},
       h('div', { class: 'head' }, h('div', {}, h('h1', {}, '待补'), h('p', {}, '需要人来处理的事都在这里：影响金额的缺失信息、没核对的账单、纪要里待确认的事、聊过还没写的评价、没有职能标签的专家、可能是同一个人的专家。'))),
       h('div', { class: 'panel', id: 'todo' }, h('h2', {}, '待补：你 ' + mine + ' 条，全组 ' + ix.todos.length + ' 条', h('span', {}, '访谈缺时长或倍率，金额算不出')),
@@ -1764,8 +1842,22 @@ dl{margin:0}
               h('span', {}, '缺 ', h('span', { class: 'need' }, x.miss.join('、'))), h('span', { class: 'faint small' }, '录入人 ' + x.who));
           }));
         }) : h('div', { class: 'empty' }, '没有缺失的信息。')),
-      h('div', { class: 'panel', id: 'todo-bills' }, h('h2', {}, '账单还没核对', h('span', {}, open + ' 行')),
-        h('div', { class: 'todo-group' }, open ? [h('span', {}, '有 ' + open + ' 行账单还没对到访谈。 '), h('button', { class: 'link', id: 'todo-recon', onclick: function () { go('recon'); } }, '去对账')] : h('span', { class: 'muted' }, ix.bills.length ? '账单都核对过了。' : '还没有导入账单。'))),
+      (function () {
+        var un = ix.bills.filter(function (b) { return b.status === '未匹配'; }), dz = ix.bills.filter(function (b) { return b.review === '有疑问'; });
+        var gap = store.list('interview').filter(function (i) { return settle(i).key === '未入账' && i.date && i._p.amount; });
+        function bl(b, extra) {
+          return h('div', { class: 'todo-item' }, h('button', { class: 'link', 'data-bill': b.id, onclick: function () { billDialog(b); } }, (b.vendor_id ? vendorName(b.vendor_id) : b.vendor_raw) + ' · ' + (b.title || '').replace(/\s+/g, ' ') + ' · ' + (b.service_month || '') + ' · ' + money(b.amount_tax)),
+            h('span', { class: 'muted small' }, extra || ''));
+        }
+        function grp(title, list, render, empty) { return h('div', { class: 'todo-group', 'data-group': title }, h('h3', {}, title + ' · ' + list.length), list.length ? list.slice(0, 60).map(render) : h('span', { class: 'muted' }, empty)); }
+        return h('div', { class: 'panel', id: 'todo-bills' }, h('h2', {}, '账单', h('span', {}, (un.length + dz.length + gap.length) + ' 项'), h('button', { class: 'link small', id: 'todo-recon', onclick: function () { go('recon'); } }, '去对账')),
+          grp('账单行还没对到访谈', un, function (b) { return bl(b, b.hint || '点开看可能是哪几场'); }, ix.bills.length ? '每一行账单都有着落了。' : '还没有导入账单。'),
+          grp('账单上当时标了问题，后来是否更正请确认', dz, function (b) { return bl(b, [b.ann_issue, b.ann_hours ? '实际时长 ' + b.ann_hours : '', b.ann_multiplier ? '实际倍率 ' + b.ann_multiplier : ''].filter(Boolean).join('；')); }, '没有遗留的疑问。'),
+          grp('账单覆盖的月份里聊过、但没找到对应账单的访谈', gap, function (i) {
+            return h('div', { class: 'todo-item' }, h('button', { class: 'link', onclick: function () { openDetail(i.expert_id); } }, expertName(store.get(i.expert_id)) + '，' + i.date + '（' + ((store.get(i.project_id) || {}).name || '') + '）'),
+              h('span', { class: 'muted small' }, vendorName(i.vendor_id) + ' · 我方 ' + money(i._p.amount)));
+          }, '没有漏掉的。'));
+      })(),
       (function () {
         var unlinked = ix.notes.filter(function (n) { return !n.expert_id; }), unsure = ix.notes.filter(function (n) { return n.expert_id && n.link_level === '待确认'; });
         var low = ix.notes.filter(function (n) { var c = n.credibility || {}; return c.level === '低' && !n.cred_confirmed; }), openItems = ix.notes.filter(function (n) { return (n.open_items || []).length; });
@@ -1912,7 +2004,7 @@ dl{margin:0}
       h('div', { class: 'box' }, h('h3', {}, '访谈记录 · ' + is.length + ' 场'),
         is.length ? is.map(function (i) {
           var pj = store.get(i.project_id);
-          return h('div', { class: 'line', style: 'padding:3px 0' }, h('span', { class: 'num' }, i.date || i.date_note || '日期未记'), pill(pj ? pj.name : '?', 'line'), h('span', {}, vendorName(i.vendor_id)),
+          return h('div', { class: 'line', style: 'padding:3px 0' }, h('span', { class: 'num' }, i.date || i.date_note || '日期未记'), pill(pj ? pj.name : '?', 'line'), h('span', {}, vendorName(i.vendor_id)), i.filled_from ? h('span', { class: 'faint small' }, '（补录，依据' + i.filled_from + '）') : null,
             h('span', { class: i.minutes == null ? 'need' : 'num' }, i.minutes == null ? '时长待补' : i.minutes + ' 分钟，计费 ' + hrs(i._p.billable_hours)),
             h('span', { class: 'money' }, i.kind === '不收费' ? '不收费' : money(i._p.amount)), pill(settle(i).key, settle(i).tone),
             h('button', { class: 'btn small edit-iv', style: 'margin-left:auto', onclick: function () { editInterview(i, null, again); } }, '修改'));
