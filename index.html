@@ -173,6 +173,16 @@ table.nt tr.first td{background:#f1f5fc;color:var(--ink);font-weight:600}
 .res.cl{padding:7px 18px 9px 30px;border-bottom:0}
 .grp-bar{display:flex;justify-content:flex-end;padding:8px 14px;border-bottom:1px solid var(--line2);background:#fafbfe}
 
+.cmp{width:100%;border-collapse:collapse;margin:4px 0 10px}
+.cmp th,.cmp td{position:static;padding:7px 12px;border:1px solid var(--line);text-align:right;background:#fff;font-variant-numeric:tabular-nums}
+.cmp th{background:#f6f8fc;color:var(--muted);font-weight:600}
+.cmp th:first-child,.cmp td:first-child{text-align:left;color:var(--muted)}
+.cmp td.hot{background:#fff4f2;color:var(--red);font-weight:600}
+.cmp td.basis{text-align:left;white-space:normal;color:var(--body);line-height:1.55}.cmp tr.total td{font-weight:700;background:#f6f8fc}.cmp td .link{font-weight:600}
+.cmp-note{margin-bottom:8px;color:var(--body)}
+.plus{color:var(--red);font-weight:700}.minus{color:var(--green);font-weight:700}
+textarea.fin{min-height:320px;font:12.5px/1.7 var(--mono,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace);white-space:pre}
+
 /* 待补 */
 .todo-group{padding:12px 18px;border-bottom:1px solid var(--line2)}
 .todo-group:last-child{border-bottom:0}
@@ -906,7 +916,7 @@ dl{margin:0}
     o.notesByExpert.forEach(function (list) { list.sort(function (a, b) { return (b.date || '') < (a.date || '') ? -1 : 1; }); });
     o.issues = store.list('issue');
     // 账单：每场访谈已经入账了多少、分别在哪几个月
-    o.bills = store.list('bill'); o.billed = new Map(); o.sug = new Map();
+    o.bills = store.list('bill'); o.billed = new Map(); o.sug = new Map(); o.cmp = new Map();
     var sm = o.bills.map(function (b) { return b.service_month; }).filter(Boolean).sort();
     o.billSpan = { min: sm[0] || '', max: sm[sm.length - 1] || '' }; // 已导入的账单覆盖了哪些月份的访谈
     o.bills.forEach(function (b) {
@@ -1253,9 +1263,10 @@ dl{margin:0}
       onSave: function () { return store.save([Object.assign({}, p, { name: f.name.value.trim(), status: f.status.value, note: f.note.value.trim() })], (isNew ? '新建项目 ' : '修改项目 ') + f.name.value.trim()); } });
   }
 
-  // ---------- 结算：一场访谈对到的账单合计，和测算比 ----------
+  // ---------- 结算：一场访谈对到的账单，和我方口径比（比法见下面的 compare） ----------
+  function cmpOf(i) { if (!ix.cmp.has(i.id)) ix.cmp.set(i.id, compare(i)); return ix.cmp.get(i.id); }
   function settle(i) {
-    var b = ix.billed.get(i.id) || null, est = i._p.amount;
+    var b = ix.billed.get(i.id) || null;
     if (i.kind === '不收费') return { key: '不收费', tone: 'line', sum: b ? b.sum : 0 };
     if (!b) {
       // 没有账单：先看是不是账单还没到，或者早于已导入的账单
@@ -1264,18 +1275,18 @@ dl{margin:0}
       if (m && sp.min && m < sp.min) return { key: '早于已导入账单', tone: 'line', sum: 0 };
       return { key: '未入账', tone: '', sum: 0 };
     }
-    var months = uniq(b.lines.map(function (x) { return x.posted_month; })).sort();
-    // 历史账单你当时逐行批注过：没写问题的算已核对，按账单结清；写了问题的单列出来等确认
-    var doubt = b.lines.filter(function (x) { return x.review === '有疑问'; }).length, okd = b.lines.filter(function (x) { return x.review === '已核'; }).length;
-    if (doubt) return { key: '当时有疑问', tone: 'amber', sum: b.sum, months: months, note: '账单上当时标了问题，后来是否更正请确认' };
-    if (okd === b.lines.length) return { key: '已结清', tone: 'green', sum: b.sum, months: months, note: '当时已核对' };
-    if (est == null) return { key: '已入账', tone: 'blue', sum: b.sum, months: months };
-    var diff = Math.round((b.sum - est) * 100) / 100, tol = Math.max(1, est * 0.005), cap = i._p.rule_amount;
-    if (Math.abs(diff) <= tol) return { key: '已结清', tone: 'green', sum: b.sum, diff: 0, months: months };
-    if (diff < 0) return { key: '部分入账', tone: 'amber', sum: b.sum, diff: diff, months: months };
-    // 账单比我方口径多：没超过供应商自己的计费规则就是可以协商的，超过了就是记错了
-    var within = cap != null && b.sum <= cap + tol;
-    return { key: within ? '规则内多记' : '超出规则', tone: within ? 'amber' : 'red', sum: b.sum, diff: diff, months: months, cap: cap };
+    var c = cmpOf(i);
+    function st(key, tone, more) { return Object.assign({ key: key, tone: tone, sum: b.sum, months: c.months }, more || {}); }
+    // 历史账单当时逐行批注过：写了问题的单列出来等确认（后来的账单已经扣回的除外），没写问题的算已核对
+    if (c.doubt && (c.label !== '已更正' || c.open)) return st('当时有疑问', 'amber', { diff: c.diff || 0, note: '账单上当时标了问题，后来是否更正请确认' });
+    if (c.label === '已更正') return st('已结清', 'green', { note: '当时的差异，后来的账单已扣回' });
+    if (c.label === '一致') return st('已结清', 'green', { note: c.reviewed ? '当时已核对' : null });
+    if (c.label === '只有冲抵行') return st('已入账', 'blue', { note: '只有扣减行，原始收费不在已导入的账单里' });
+    if (c.diff == null) return st('已入账', 'blue');
+    if (c.diff < 0) return st('部分入账', 'amber', { diff: c.diff });
+    // 账单比我方口径多：只是时长多记、且没超过供应商自己的计费规则，是可以协商的；其余算记错了
+    var within = c.causes.filter(function (z) { return z.amount > 1; }).every(function (z) { return z.type === '时长多记（规则内）'; });
+    return st(within ? '规则内多记' : '账单多记', within ? 'amber' : 'red', { diff: c.diff });
   }
   function settleCell(i) {
     var s = settle(i);
@@ -1298,8 +1309,261 @@ dl{margin:0}
   }
   function sugFor(b) { if (!ix.sug.has(b.id)) ix.sug.set(b.id, store.suggest(b, 5).map(function (s) { s.interview._p = s.interview._p || store.price(s.interview); return s; })); return ix.sug.get(b.id); }
 
+  // ---------- 差异对比：我方 和 账单 逐行比，并说明差在哪 ----------
+  // 我方口径取什么：
+  //   · 账单行当时逐行批注过（历史账单）：没写问题的算认可；写了问题的，以批注的「实际时长 × 实际倍率」为准
+  //   · 没批注过的行：合起来和访谈记录比（实际分钟按少计 → 时长 × 倍率 × 单价）
+  //   · 负数行是账单后来的扣减，先抵掉上面查出的多记
+  function r2(n) { return Math.round(n * 100) / 100; }
+  function signed(n) { return (n > 0 ? '+' : n < 0 ? '-' : '') + '¥' + Math.abs(Math.round(n)).toLocaleString('en-US'); }
+  function near(a, b) { return Math.abs(a - b) <= Math.max(1, Math.abs(b) * 0.005); }
+  function dot(s) { return /[。.！!？?；;]$/.test(s) ? s : s + '。'; }
+  function hk(a, k) { return r2(a) + 'h × ' + r2(k); }
+  function r4(n) { return Math.round(n * 10000) / 10000; }
+  function lineText(l) { return l.hours && l.multiplier ? r4(l.hours) + 'h × ' + r4(l.multiplier) + ' = ' + money(l.amount_tax) : '没写时长和倍率，' + money(l.amount_tax); }
+  // 历史账单上当时批注的「实际时长」「实际倍率」：1.25、0.5h、50mins
+  function annNum(v) {
+    var m = /^(\d+(?:\.\d+)?)\s*(mins?|分钟|分|h|小时)?$/.exec(String(v == null ? '' : v).trim().toLowerCase());
+    return m ? (/^(m|分)/.test(m[2] || '') ? Number(m[1]) / 60 : Number(m[1])) : null;
+  }
+  function compare(i) {
+    var b = ix.billed.get(i.id);
+    if (!b) return null;
+    var pr = i._p, uo = pr.unit_price, ko = i.multiplier, ho = pr.billable_hours, have = pr.amount != null && ko > 0 && uo > 0, causes = [], open = 0, note = '', recNote = '';
+    function amt(x) { return x.amt; }
+    var xs = b.lines.slice().sort(function (a, c) { var m1 = a.posted_month || '', m2 = c.posted_month || ''; return m1 === m2 ? c.amount_tax - a.amount_tax : (m1 < m2 ? -1 : 1); }).map(function (l) {
+      var h0 = Math.abs(l.hours || 0), k0 = Math.abs(l.multiplier || 0), formed = h0 > 0 && k0 > 0;
+      return { l: l, amt: l.amount_tax, h: h0, k: k0, formed: formed, u: formed ? Math.abs(l.amount_tax) / (h0 * k0) : null, ours: null, d: 0, basis: '' };
+    });
+    var negs = xs.filter(function (x) { return x.amt < 0; }), pos = xs.filter(function (x) { return x.amt >= 0; });
+    var ann = pos.filter(function (x) { return x.l.review; }), raw = pos.filter(function (x) { return !x.l.review; });
+    function cause(type, amount, text) { causes.push({ type: type, amount: r2(amount), text: text }); }
+    function over(x, ruleH, n) { return ruleH == null ? '时长多记' : x <= ruleH + 0.01 ? '时长多记（规则内）' : n > 1 ? '时长多记' : '时长多记（超规则）'; }
+    function ruleText(x, hh, ruleH, n) {
+      return ruleH == null || x <= hh ? '' : '；按供应商规则最多 ' + ruleH + 'h，' + (x <= ruleH + 0.01 ? '账单没超过，可以协商' : '账单超出 ' + r2(x - ruleH) + 'h' + (n > 1 ? '（按总时长算；分几次聊的话每次单独取整，上限会更高）' : ''));
+    }
+    // 一组账单行（时长 H、倍率 K、单价 U）和我方（hh、kk、uu）比：差额拆成时长、倍率、单价三部分，三部分相加等于差额
+    function split(g, hh, kk, uu, o) {
+      var H = r2(sum(g, function (x) { return x.h; })), W = sum(g, function (x) { return x.h * x.k; }), K = W / H, U = sum(g, amt) / W;
+      var ks = uniq(g.map(function (x) { return r2(x.k); })).join('、'), n = g.length, tail = o.tail || '';
+      var dH = uu * kk * (H - hh), dK = uu * (K - kk) * H, dU = (U - uu) * W, hD = Math.abs(H - hh) > 0.01, kD = Math.abs(dK) > 1;
+      function less(d) { return d < 0 && o.lessTail ? o.lessTail : ''; }
+      if (hD && kD && (dH > 0) !== (dK > 0)) {
+        // 一头多一头少：账单把倍率换算成了时长（或反过来）。折回我方的倍率看，相当于多记或少记了多少小时
+        var eq = r2(W / kk);
+        if (Math.abs(dH + dK) > 1) cause(eq > hh ? over(eq, o.ruleH, n) : '时长少记', dH + dK, '账单的时长和倍率写法跟我方不一样（账单 ' + H + 'h × ' + ks + '，我方 ' + hk(hh, kk) + '）。按我方倍率折算，账单相当于 ' + eq + 'h，我方 ' + r2(hh) + 'h' + ruleText(eq, hh, o.ruleH, n) + '。' + less(dH + dK) + tail);
+      } else {
+        if (hD && Math.abs(dH) > 1) cause(H > hh ? over(H, o.ruleH, n) : '时长少记', dH, '时长：账单 ' + H + 'h' + (n > 1 ? '（' + n + ' 行合计）' : '') + '，我方 ' + r2(hh) + 'h' + ruleText(H, hh, o.ruleH, n) + '。' + less(dH) + tail);
+        if (kD) cause(dK > 0 ? '倍率偏高' : '倍率偏低', dK, '倍率：账单 ' + ks + '，我方 ' + r2(kk) + '。' + tail);
+      }
+      if (Math.abs(dU) > 1) cause('单价不同', dU, '单价：账单按 ' + money(U) + '/h，我方 ' + money(uu) + '/h。' + tail);
+    }
+
+    // 一、当时批注过的行
+    function issueOf(x) { var s = x.l.ann_issue; return s && s !== '无' ? String(s).trim() : ''; }
+    var doubts = ann.filter(function (x) { return x.l.review === '有疑问'; });
+    ann.forEach(function (x) { if (x.l.review !== '有疑问') { x.ours = x.amt; x.basis = '当时已核，认可'; } });
+    doubts.filter(function (x) { return annNum(x.l.ann_hours) != null; }).concat(doubts.filter(function (x) { return annNum(x.l.ann_hours) == null; })).forEach(function (x) {
+      if (x.done) return;
+      var l = x.l, issue = issueOf(x), ah = annNum(l.ann_hours), ak = annNum(l.ann_multiplier);
+      // 同一个问题标在同月的几行上、只有一行写了实际时长：那个时长是这几行合起来的
+      var g = [x].concat(ah == null || !issue ? [] : doubts.filter(function (y) { return y !== x && !y.done && issueOf(y) === issue && y.l.posted_month === l.posted_month && annNum(y.l.ann_hours) == null; }));
+      g.forEach(function (y) { y.done = true; });
+      g.slice(1).forEach(function (y) { y.ours = 0; y.merged = true; y.basis = '和上一行合并比（标的是同一个问题）'; });
+      var A = r2(sum(g, amt)), formed = g.every(function (y) { return y.formed; }), hh = ah != null ? ah : x.h, kk = ak != null ? ak : x.k;
+      var lu = formed ? A / sum(g, function (y) { return y.h * y.k; }) : null, uu = lu != null && uo != null && Math.abs(lu - uo) <= uo * 0.02 ? lu : uo != null ? uo : lu;
+      if ((ah == null && ak == null) || uu == null || !(hh > 0 && kk > 0)) {
+        x.ours = x.amt; x.basis = '当时标了问题' + (issue ? '：' + issue : '') + '（没写我方的数字）'; open++;
+        cause('当时批注的问题', 0, dot(issue || '当时标了有疑问，没写原因')); return;
+      }
+      var mine = r2(hh * kk * uu);
+      x.basis = '当时批注 ' + hk(hh, kk) + (g.length > 1 ? '（' + g.length + ' 行合计）' : '') + ' = ' + money(mine) + (issue ? '；' + issue : '');
+      if (near(A, mine)) {
+        x.ours = A; open++;
+        cause('当时批注的问题', 0, dot(issue || '当时标了有疑问') + (!formed ? '账单这行没写时长或倍率，按金额折算是 ' + hk(hh, kk) + '，金额没差。' : Math.abs(x.h - hh) > 0.01 || Math.abs(x.k - kk) > 0.001 ? '账单写的是 ' + hk(x.h, x.k) + '，我方是 ' + hk(hh, kk) + '，金额没差。' : '时长和倍率跟我方一样，金额没差。'));
+        return;
+      }
+      x.ours = mine; x.d = r2(A - mine);
+      if (formed) split(g, hh, kk, uu, { tail: issue ? '当时批注：' + dot(issue) : '' });
+      else cause(A > mine ? '金额偏高' : '金额偏低', A - mine, '账单这行没写时长或倍率，金额 ' + money(A) + '；我方按 ' + hk(hh, kk) + ' × ' + money(uu) + ' = ' + money(mine) + '。' + (issue ? '当时批注：' + dot(issue) : ''));
+    });
+
+    // 二、没批注过的行：合起来和访谈记录比（当时核过的行已经占掉的时长先扣掉）
+    var P = r2(sum(raw, amt)), missing = false;
+    if (raw.length) {
+      var hourly = raw.filter(function (x) { return x.formed; }), flat = raw.filter(function (x) { return !x.formed; }), F = r2(sum(flat, amt));
+      raw.slice(1).forEach(function (y) { y.ours = 0; y.merged = true; y.basis = '和上一行合并，一起跟访谈记录比'; });
+      if (!have) { missing = true; raw[0].d = null; raw[0].basis = '访谈记录缺时长或倍率，我方金额算不出'; }
+      else {
+        var used = ann.length ? sum(ann, function (x) { return x.ours; }) / uo : 0, rem = Math.max(0, ho * ko - used), hRem = r2(rem / ko), mineRaw = r2(rem * uo), ruleH = ann.length || pr.agreed ? null : pr.rule_hours;
+        raw[0].basis = '访谈记录：' + (i.minutes == null ? '' : '实际 ' + i.minutes + ' 分钟，') + (pr.agreed ? '对账确认 ' : i.minutes == null ? '' : '按少计 ') + hk(ho, ko) + ' × ' + money(uo) + ' = ' + money(pr.amount) +
+          (ann.length ? '；扣掉当时核过的行，还剩 ' + hRem + 'h = ' + money(mineRaw) : '') + (ruleH != null ? '；按供应商规则最多 ' + ruleH + 'h = ' + money(pr.rule_amount) : '');
+        if (near(P, mineRaw)) {
+          mineRaw = P;
+          if (hourly.length && (Math.abs(sum(hourly, function (x) { return x.h; }) - hRem) > 0.01 || F > 1)) note = '账单上时长和倍率的写法和我方不同，但金额一致。';
+        } else if (ann.length && hRem < 0.01) {
+          if (hourly.length) cause('账单多出的行', P - F, '当时核过的行已经把访谈记录的 ' + r2(ho) + 'h 用完了，另有 ' + hourly.length + ' 行没核过的（合计 ' + money(P - F) + '）在我方记录里找不到对应：可能是冲回后重开的行、重复的行、别的专家的行，或者我方漏记了追加访谈。');
+          if (Math.abs(F) > 1) cause('固定金额行', F, '账单里有 ' + flat.length + ' 行没写时长或倍率的固定金额（填表、数据等），合计 ' + money(F) + '，当时没核过，我方的访谈金额里也不含。');
+        } else if (!hourly.length) {
+          var eq = r2(P / (uo * ko));
+          cause(eq > hRem ? over(eq, ruleH, flat.length) : '时长少记', P - mineRaw, '账单没写时长和倍率，只有金额 ' + money(P) + '。按我方的单价和倍率折算，相当于 ' + eq + 'h，我方 ' + hRem + 'h' + ruleText(eq, hRem, ruleH, flat.length) + '。');
+        } else {
+          split(hourly, hRem, ko, uo, { ruleH: ruleH, lessTail: '账单比我方少：可能还有一部分没入账，或者记在没导入的更早的账单里。' });
+          if (Math.abs(F) > 1) cause('固定金额行', F, '账单里有 ' + flat.length + ' 行没写时长或倍率的固定金额（填表、数据等），合计 ' + money(F) + '，我方的访谈金额里不含。');
+        }
+        raw[0].ours = mineRaw; raw[0].d = r2(P - mineRaw);
+      }
+    }
+
+    // 三、负数行：先抵掉上面查出的多记；当时核过的扣减不会让账单反过来比我方少
+    var months = uniq(xs.map(function (x) { return x.l.posted_month; })).sort();
+    var E = r2(sum(pos, function (x) { return x.d; })), N = r2(sum(negs, amt)), nOk = r2(sum(negs.filter(function (x) { return x.l.review === '已核'; }), amt)), d1 = E + (N - nOk);
+    var D = missing ? null : r2(d1 > 0 ? Math.max(0, d1 + nOk) : d1), eff = D == null ? 0 : r2(D - E), label;
+    negs.forEach(function (x) { x.basis = x.l.review === '已核' ? '扣减行，当时已核' : '扣减行（账单后来的冲抵）'; });
+    if (Math.abs(eff) > 1) cause('冲抵行', eff, negs.length + ' 行负数行（' + uniq(negs.map(function (x) { return x.l.posted_month; })).sort().join('、') + ' 入账），合计 ' + money(N) + '。' +
+      (E > 1 ? '抵掉了上面查出的多记' + (D > 1 ? '的一部分，还有 ' + money(D) + ' 没扣回。' : '。') + (Math.abs(eff - N) > 1 ? '其余 ' + money(Math.abs(N - eff)) + ' 是冲回后重开，和当时核过的行相抵。' : '') : '账单因此比我方口径少：是折扣、返还，或者对应的原始收费记在没导入的更早的账单里。'));
+    var big = causes.filter(function (z) { return Math.abs(z.amount) > 1; });
+    if (!pos.length) { label = '只有冲抵行'; note = '这场访谈对上的只有扣减行，原始的收费不在已导入的账单里（多半在更早的账单上），所以这里只列出扣了多少，不和访谈记录比。'; }
+    else if (missing) { label = '我方缺信息'; note = '有 ' + raw.length + ' 行账单没法比：这场访谈缺时长或倍率，我方金额算不出。补上之后再看。'; }
+    else if (Math.abs(D) <= Math.max(1, Math.abs(b.sum) * 0.005)) {
+      D = 0;
+      label = negs.length && big.some(function (z) { return z.type !== '冲抵行' && z.amount > 0; }) ? '已更正' : open ? '当时批注的问题' : '一致';
+      if (label === '已更正') note = '当时查出的差异合计 ' + signed(E) + '，后来的账单已经扣回，现在金额一致。';
+      else if (big.length && !note) note = '几处差异互相抵消，合计金额一致。';
+    } else label = uniq(big.map(function (z) { return z.type; })).join(' + ') || '其他';
+    // 当时逐行核过的合计，和访谈记录对不上：多半是访谈记录没记全
+    var mine = D == null ? null : r2(b.sum - D);
+    if (have && pos.length && !raw.length && mine != null && !near(pr.amount, mine)) recNote = '另外，访谈记录是 ' + (i.minutes == null ? '' : '实际 ' + i.minutes + ' 分钟，') + hk(ho, ko) + ' × ' + money(uo) + ' = ' + money(pr.amount) + '，比当时逐行核过的合计 ' + money(mine) + (pr.amount < mine ? ' 少：多半是访谈记录没记全（比如追加访谈没补时长），也可能有账单行对到了别的访谈上。' : ' 多：可能还有一部分没入账，或者记在没导入的更早的账单里。');
+    return { iv: i, lines: b.lines, xs: xs, months: months, causes: causes, label: label, diff: D, note: note, recNote: recNote, open: open,
+      ours: { amount: mine, basis: ann.length && raw.length ? '当时批注 + 访谈记录' : ann.length ? '按当时逐行批注' : raw.length ? '访谈记录' : '—' },
+      rec: { minutes: i.minutes, h: ho, k: ko, u: uo, amount: pr.amount, have: have }, theirs: { amount: b.sum },
+      simple: !ann.length && raw.length > 0, reviewed: b.lines.every(function (l) { return l.review === '已核'; }), doubt: b.lines.some(function (l) { return l.review === '有疑问'; }) };
+  }
+  // 一句话：这场访谈的账单合起来，和我方口径比是什么结果
+  function cmpLine(c) {
+    if (c.diff == null) return c.note;
+    var head = '这场访谈对上 ' + c.lines.length + ' 行账单，合计 ' + money(c.theirs.amount) + '，我方口径 ' + money(c.ours.amount) + '（' + c.ours.basis + '）';
+    return head + (c.diff ? '，账单' + (c.diff > 0 ? '多 ' : '少 ') + money(Math.abs(c.diff)) + '：' + c.label + '。' : c.label === '已更正' ? '。当时的差异，后来的账单已扣回。' : c.label === '一致' ? '，金额一致。' : '，金额没差，但当时标了问题。');
+  }
+  function billSide(c) {
+    var p = c.xs.filter(function (x) { return x.amt >= 0; }), f = p.filter(function (x) { return x.formed; }), fl = r2(sum(p.filter(function (x) { return !x.formed; }), function (x) { return x.amt; })), n = r2(sum(c.xs.filter(function (x) { return x.amt < 0; }), function (x) { return x.amt; }));
+    return (([f.length ? r2(sum(f, function (x) { return x.h; })) + 'h × ' + uniq(f.map(function (x) { return r2(x.k); })).join('、') : '', Math.abs(fl) > 1 ? '固定 ' + money(fl) : ''].filter(Boolean).join(' + ') || (n ? '' : '没写时长')) + (n ? ' 扣减 ' + money(n) : '')).trim();
+  }
+  function ourSide(c) { return c.simple ? (c.rec.have ? hk(c.rec.h, c.rec.k) + ' × ' + money(c.rec.u) : '缺时长或倍率') : c.ours.basis; }
+  function mineText(c) {
+    var p = c.xs.filter(function (x) { return x.amt >= 0; }), okd = p.filter(function (x) { return x.l.review === '已核'; }).length, rest = p.filter(function (x) { return !x.merged && x.l.review !== '已核'; }).map(function (x) { return x.basis; });
+    return !p.length ? '不和访谈记录比' : rest.concat(okd ? [(rest.length ? '其余 ' : '') + okd + ' 行当时已核，认可'] : []).join('；');
+  }
+  function whoText(c) {
+    var e = store.get(c.iv.expert_id), pj = store.get(c.iv.project_id);
+    return (e ? e.company + ' ' + e.title : '?') + '（' + [pj ? pj.name : '', c.iv.date ? '访谈 ' + c.iv.date : '', c.months.join('、') + ' 入账'].filter(Boolean).join('，') + '）';
+  }
+  // 给财务的说明：按供应商列出每一项差异，账单怎么写、我方怎么算、差多少、原因是什么
+  function financeText(list, loose, skipped) {
+    var by = {}, order = [];
+    function g(v) { if (!by[v]) { by[v] = { diff: [], fixed: [], issue: [], miss: [], credit: [], same: 0, loose: [], skip: [] }; order.push(v); } return by[v]; }
+    function vn(b) { return b.vendor_id ? vendorName(b.vendor_id) : b.vendor_raw; }
+    list.forEach(function (c) { var x = g(vendorName(c.iv.vendor_id)); if (c.label === '一致') x.same++; else if (c.label === '只有冲抵行') x.credit.push(c); else if (c.label === '已更正') x.fixed.push(c); else if (c.diff == null) x.miss.push(c); else if (!c.diff) x.issue.push(c); else x.diff.push(c); });
+    loose.forEach(function (b) { g(vn(b)).loose.push(b); });
+    skipped.forEach(function (b) { g(vn(b)).skip.push(b); });
+    function bl(b) { return '· ' + (b.title || '').replace(/\s+/g, ' ') + '，' + (b.posted_month || '?') + ' 入账，' + lineText(b); }
+    function why(c) { return c.causes.map(function (z) { return z.type + (Math.abs(z.amount) > 1 ? '，' + signed(z.amount) : '') + '。' + z.text; }).join('\n         '); }
+    return order.sort().map(function (k) {
+      var x = by[k], cmp = x.diff.concat(x.fixed, x.issue), out = [];
+      var billSum = sum(cmp, function (c) { return c.theirs.amount; }), mineSum = sum(cmp, function (c) { return c.ours.amount; });
+      out.push('【' + k + '】有差异 ' + x.diff.length + ' 项' + (x.diff.length ? '，账单合计比我方' + (billSum - mineSum >= 0 ? '多 ' : '少 ') + money(Math.abs(billSum - mineSum)) : '') + '；已更正 ' + x.fixed.length + ' 项；金额一致 ' + (x.same + x.issue.length) + ' 项' + (x.credit.length ? '；只有扣减行 ' + x.credit.length + ' 项' : '') + (x.miss.length ? '；我方缺信息 ' + x.miss.length + ' 项' : '') + (x.loose.length ? '；我方没有对应记录 ' + x.loose.length + ' 行' : ''));
+      if (x.diff.length) out.push('有差异：', x.diff.map(function (c, n) {
+        return (n + 1) + '. ' + whoText(c) + '\n   账单：' + money(c.theirs.amount) + '（' + c.xs.map(function (y) { return (y.l.posted_month || '?') + ' ' + lineText(y.l); }).join('；') + '）\n   我方：' + money(c.ours.amount) + '（' + mineText(c) + '）\n   差额：' + signed(c.diff) + '\n   原因：' + why(c) + (c.note ? '\n   说明：' + c.note : '');
+      }).join('\n'));
+      if (x.fixed.length) out.push('已更正（当时的差异，后来的账单已经扣回）：', x.fixed.map(function (c) {
+        return '· ' + whoText(c) + '：' + c.causes.filter(function (z) { return z.type !== '冲抵行' && Math.abs(z.amount) > 1; }).map(function (z) { return z.type + ' ' + signed(z.amount); }).join('、') + '；' + uniq(c.xs.filter(function (y) { return y.amt < 0; }).map(function (y) { return y.l.posted_month; })).join('、') + ' 的账单已扣回';
+      }).join('\n'));
+      if (x.issue.length) out.push('金额没差，但当时标了问题：', x.issue.map(function (c) { return '· ' + whoText(c) + '：' + c.causes.map(function (z) { return z.text; }).join(' '); }).join('\n'));
+      if (x.credit.length) out.push('只有扣减行（原始收费不在已导入的账单里，这里只列扣了多少）：', x.credit.map(function (c) { return '· ' + whoText(c) + '：' + c.xs.map(function (y) { return lineText(y.l); }).join('；') + '，合计 ' + money(c.theirs.amount); }).join('\n'));
+      if (x.miss.length) out.push('我方缺信息，暂时没法比：', x.miss.map(function (c) { return '· ' + whoText(c) + '，账单 ' + money(c.theirs.amount); }).join('\n'));
+      if (x.loose.length) out.push('账单上有、我方没有对应访谈记录的行：', x.loose.map(bl).join('\n'));
+      if (x.skip.length) out.push('标为不计的行：', x.skip.map(function (b) { return bl(b) + '，原因：' + (b.issue || b.ann_issue || '未写'); }).join('\n'));
+      return out.join('\n');
+    }).join('\n\n');
+  }
+  function diffDialog(c) {
+    var e = store.get(c.iv.expert_id), pj = store.get(c.iv.project_id);
+    var head = c.label === '已更正' ? '已更正' : c.diff ? ['差额 ', h('span', { class: c.diff > 0 ? 'plus' : 'minus' }, signed(c.diff)), c.diff > 0 ? '（账单比我方多），差在哪' : '（账单比我方少），差在哪'] : c.diff == null ? '没法比' : c.label === '一致' ? '金额一致' : '金额没差，但当时标了问题';
+    openDialog({ id: 'cmp', wide: true, title: e ? e.title : '差异对比', sub: h('div', { class: 'muted small' }, (e ? e.company : '') + ' · ' + (pj ? pj.name : '') + ' · ' + vendorName(c.iv.vendor_id) + (c.iv.date ? ' · 访谈 ' + c.iv.date : '')),
+      body: h('div', {},
+        h('table', { class: 'cmp', id: 'cmp-table' }, h('thead', {}, h('tr', {}, h('th', {}, '账单行'), h('th', {}, '账单写的'), h('th', {}, '我方口径'), h('th', {}, '差额'))),
+          h('tbody', {}, c.xs.map(function (x) {
+            return h('tr', {}, h('td', {}, h('button', { class: 'link', onclick: function () { billDialog(x.l); } }, (x.l.posted_month || '?') + ' 入账'), h('div', { class: 'small faint' }, '所属 ' + (x.l.service_month || '?'))),
+              h('td', {}, lineText(x.l)), h('td', { class: 'basis' }, x.basis || '—'),
+              h('td', { class: x.d ? 'hot' : null }, x.merged || x.amt < 0 ? '' : x.d == null ? '—' : x.d ? signed(x.d) : '一致'));
+          }), h('tr', { class: 'total' }, h('td', {}, '合计'), h('td', {}, money(c.theirs.amount)), h('td', { class: 'basis' }, c.ours.amount == null ? '—' : money(c.ours.amount) + '（' + c.ours.basis + '）'), h('td', {}, c.diff == null ? '—' : c.diff ? signed(c.diff) : '一致')))),
+        h('div', { class: 'box', id: 'cmp-why' }, h('h3', {}, head), c.note ? h('div', { class: 'cmp-note' }, c.note) : null,
+          c.causes.map(function (z) { return h('div', { class: 'rv' }, h('div', {}, h('b', {}, z.type), Math.abs(z.amount) > 1 ? ['　', h('span', { class: z.amount > 0 ? 'plus' : 'minus' }, signed(z.amount))] : null), h('div', { class: 'muted' }, z.text)); })),
+        c.recNote ? h('div', { class: 'msg info', id: 'cmp-rec' }, c.recNote) : null),
+      actions: [h('button', { class: 'btn', id: 'cmp-fix', onclick: function () { editInterview(c.iv); } }, '修正我方这场访谈')] });
+  }
+  function viewDiff() {
+    var all = store.list('interview').filter(function (i) { return ix.billed.has(i.id); }).map(cmpOf), count = h('span', { class: 'count' }), statHost = h('div', {});
+    var shown = [];
+    function settled(c) { return c.label === '一致' || c.label === '已更正'; }
+    function pick(list) { var f = state.f; return list.filter(function (b) { return (!f.dvendor || b.vendor_id === f.dvendor) && (!f.dmonth || b.posted_month === f.dmonth); }); }
+    tableHost = h('div', { id: 'table-host' });
+    renderRows = function () {
+      var q = state.q.trim().toLowerCase(), f = state.f;
+      shown = all.filter(function (c) {
+        var e = store.get(c.iv.expert_id) || {};
+        return (!f.dvendor || c.iv.vendor_id === f.dvendor) && (!f.dmonth || c.months.indexOf(f.dmonth) >= 0) && (!f.dproject || c.iv.project_id === f.dproject) && (!f.dtype || c.label.indexOf(f.dtype) >= 0) &&
+          (f.dall || f.dtype || !settled(c)) && (!f.dbasis || (f.dbasis === 'rec') === c.simple) && match(q, [e.company, e.title, vendorName(c.iv.vendor_id), c.label]);
+      }).sort(function (a, b) { return Math.abs(b.diff || 0) - Math.abs(a.diff || 0); });
+      var over = shown.filter(function (c) { return c.diff > 0; }), under = shown.filter(function (c) { return c.diff < 0; }), overSum = sum(over, function (c) { return c.diff; });
+      function part(type) { return sum(over, function (c) { return sum(c.causes.filter(function (z) { return z.type.indexOf(type) === 0; }), function (z) { return z.amount; }); }); }
+      var pH = part('时长多记'), pK = part('倍率偏高');
+      count.textContent = '显示 ' + shown.length + ' / ' + all.length + ' 场';
+      statHost.replaceChildren(stats([
+        { label: '有差异', value: shown.filter(function (c) { return c.diff; }).length + ' 场', sub: '全部 ' + all.length + ' 场里：一致 ' + all.filter(function (c) { return c.label === '一致'; }).length + ' · 已更正 ' + all.filter(function (c) { return c.label === '已更正'; }).length + ' · 我方缺信息 ' + all.filter(function (c) { return c.label === '我方缺信息'; }).length },
+        { label: '账单比我方多', value: money(overSum), sub: over.length + ' 场' },
+        { label: '多在哪', value: '时长 ' + money(pH), sub: '倍率 ' + money(pK) + ' · 其他 ' + money(overSum - pH - pK) },
+        { label: '账单比我方少', value: money(Math.abs(sum(under, function (c) { return c.diff; }))), sub: under.length + ' 场 · 多半是没全部入账，或账单有扣减' }]));
+      tableHost.replaceChildren(table('diffs', [{ t: '专家 · 项目', w: '19%' }, { t: '供应商 · 入账月', w: '12%' }, { t: '我方', r: 1 }, { t: '账单', r: 1 }, { t: '差额', r: 1 }, { t: '差在哪', w: '31%' }], shown.slice(0, 300).map(function (c) {
+        var e = store.get(c.iv.expert_id), pj = store.get(c.iv.project_id), big = c.causes.filter(function (z) { return Math.abs(z.amount) > 1; });
+        return clickRow({ 'data-id': c.iv.id }, function () { diffDialog(c); }, [
+          h('td', {}, h('div', { class: 't1' }, e ? e.title : '—'), h('div', { class: 't2' }, (e ? e.company : '') + ' · ' + (pj ? pj.name : ''))),
+          h('td', {}, h('div', {}, vendorName(c.iv.vendor_id)), h('div', { class: 't2 num' }, c.months.join('、') + ' · ' + c.lines.length + ' 行')),
+          h('td', { class: 'r num' }, h('div', { class: 't1' }, money(c.ours.amount)), h('div', { class: 't2' }, ourSide(c)), c.simple && c.rec.minutes != null ? h('div', { class: 't2' }, '实际 ' + c.rec.minutes + ' 分钟') : null),
+          h('td', { class: 'r num' }, h('div', { class: 't1' }, money(c.theirs.amount)), h('div', { class: 't2' }, billSide(c))),
+          h('td', { class: 'r' }, c.diff == null ? h('span', { class: 'faint' }, '—') : c.diff ? h('span', { class: c.diff > 0 ? 'plus' : 'minus' }, signed(c.diff)) : h('span', { class: 'muted' }, c.label === '已更正' ? '已更正' : '一致')),
+          h('td', {}, settled(c) || !big.length ? pill(c.label, settled(c) ? 'green' : c.label === '当时批注的问题' ? 'amber' : 'line') : big.map(function (z) { return pill(z.type + ' ' + signed(z.amount), z.type.indexOf('规则内') >= 0 ? 'amber' : z.type === '冲抵行' ? 'line' : z.amount > 0 ? 'red' : 'green'); }),
+            c.label !== '当时批注的问题' && c.open ? pill('当时批注的问题', 'amber') : null,
+            h('div', { class: 't2 clamp two' }, c.note || (c.causes.length ? c.causes[0].text : '')))]);
+      }), '没有符合条件的差异。'));
+    };
+    renderRows();
+    var types = ['时长多记', '时长少记', '倍率偏高', '倍率偏低', '单价不同', '固定金额行', '账单多出的行', '冲抵行', '当时批注的问题', '我方缺信息', '只有冲抵行', '已更正', '一致'];
+    return h('div', {},
+      h('div', { class: 'head' }, h('div', {}, h('h1', {}, '对账'), h('p', {}, '每场访谈的账单和我方口径并排比，差额拆到时长、倍率、单价上。历史账单以你当时逐行批注的实际时长和倍率为准，没批注过的和访谈记录比。先筛选供应商和入账月份，再点「生成给财务的说明」。')),
+        h('div', { class: 'tools' }, h('button', { class: 'btn primary', id: 'fin-btn', onclick: function () {
+          var loose = pick(ix.bills.filter(function (b) { return b.status === '未匹配'; })), skipped = pick(ix.bills.filter(function (b) { return b.status === '不计'; }));
+          var f = state.f, scope = all.filter(function (c) { return (!f.dvendor || c.iv.vendor_id === f.dvendor) && (!f.dmonth || c.months.indexOf(f.dmonth) >= 0) && (!f.dproject || c.iv.project_id === f.dproject); });
+          var text = financeText(scope, f.dproject ? [] : loose, f.dproject ? [] : skipped), area = h('textarea', { class: 'fin', id: 'fin-text', readonly: true }, text);
+          openDialog({ id: 'fin', wide: true, title: '给财务的差异说明', sub: h('div', { class: 'muted small' }, '按当前选的供应商、入账月份、项目生成：' + scope.length + ' 场访谈；另有 ' + loose.length + ' 行账单我方没有对应记录，' + skipped.length + ' 行标为不计'), body: area,
+            actions: [h('button', { class: 'btn primary', id: 'fin-copy', onclick: function () { if (area.select) area.select(); if (window.navigator && navigator.clipboard) navigator.clipboard.writeText(text); } }, '复制全部')] });
+        } }, '生成给财务的说明'))),
+      reconTabs(), statHost,
+      h('div', { class: 'filters' }, sel('f-dvendor', 'dvendor', uniq(all.map(function (c) { return c.iv.vendor_id; })).map(function (id) { return { value: id, label: vendorName(id) }; }), '全部供应商'),
+        sel('f-dmonth', 'dmonth', uniq([].concat.apply([], all.map(function (c) { return c.months; }))).sort().reverse(), '全部入账月份'),
+        sel('f-dproject', 'dproject', ix.projects.filter(function (x) { return all.some(function (c) { return c.iv.project_id === x.id; }); }).map(function (x) { return { value: x.id, label: x.name }; }), '全部项目'),
+        sel('f-dtype', 'dtype', types, '全部原因'), sel('f-dall', 'dall', [{ value: '1', label: '连同一致和已更正的' }], '只看没了结的'),
+        sel('f-dbasis', 'dbasis', [{ value: 'rec', label: '只看没批注过的账单' }, { value: 'ann', label: '只看当时批注过的' }], '批注没批注过都看'), count),
+      tableHost);
+  }
+  function reconTabs() {
+    function tb(key, label) { return h('button', { class: 'tab' + ((state.rtab || 'lines') === key ? ' on' : ''), id: 'rtab-' + key, onclick: function () { state.rtab = key; state.f = {}; render(); } }, label); }
+    return h('div', { class: 'tabs', id: 'recon-tabs' }, tb('lines', '账单明细'), tb('diff', '差异对比'));
+  }
+
   // ---------- 对账 ----------
   function viewRecon() {
+    if (state.rtab === 'diff') return viewDiff();
     var bills = ix.bills;
     var file = h('input', { type: 'file', id: 'bill-file', accept: '.xlsx', multiple: true, style: 'display:none', onchange: function (e) { return pickFiles(e.target.files); } });
     var count = h('span', { class: 'count' }), statHost = h('div', {});
@@ -1314,7 +1578,7 @@ dl{margin:0}
       count.textContent = '显示 ' + rows.length + ' / ' + bills.length + ' 行';
       statHost.replaceChildren(stats([
         { label: '账单明细', value: rows.length + ' 行', sub: uniq(rows.map(function (b) { return b.posted_month; })).length + ' 个入账月份' },
-        { label: '含税合计', value: money(sum(rows, function (b) { return b.amount_tax; })), sub: '冲抵的负数行已算在内' },
+        { label: '含税合计', value: money(sum(rows.filter(function (b) { return b.status !== '不计'; }), function (b) { return b.amount_tax; })), sub: '冲抵的负数行已算在内，标为不计的不算' },
         { label: '已对到访谈', value: done.length + ' 行', sub: money(sum(done, function (b) { return b.amount_tax; })) },
         { label: '还没核对', value: rows.filter(function (b) { return b.status === '未匹配'; }).length + ' 行', sub: '点一行处理' }]));
       tableHost.replaceChildren(table('bills', [{ t: '入账 / 所属月份', w: '11%' }, { t: '供应商', w: '9%' }, { t: '账单上的专家 · 话题' }, { t: '需求人', w: '7%' }, { t: '时长 × 倍率', r: 1 }, { t: '含税金额', r: 1 }, { t: '核对', w: '29%' }], rows.slice(0, 400).map(function (b) {
@@ -1342,7 +1606,7 @@ dl{margin:0}
         h('div', { class: 'tools' }, file, h('button', { class: 'btn', id: 'edit-team', onclick: teamDialog }, '本组成员' + (team().length ? '（' + team().length + '）' : '')),
           sure.length ? h('button', { class: 'btn', id: 'accept-all', onclick: function () { return acceptSure(sure); } }, '接受 ' + sure.length + ' 条把握高的建议') : null,
           h('button', { class: 'btn primary', id: 'import-bill', onclick: function () { if (file.click) file.click(); } }, icon('upload', 14), '导入账单'))),
-      statHost,
+      reconTabs(), statHost,
       h('div', { class: 'filters' }, sel('f-month', 'month', uniq(bills.map(function (b) { return b.posted_month; })).sort().reverse(), '全部入账月份'), sel('f-req', 'req', uniq(bills.map(function (b) { return b.requester; })).sort(), '全部需求人'),
         sel('f-bvendor', 'vendor', uniq(bills.map(function (b) { return b.vendor_id; })).map(function (id) { return { value: id, label: vendorName(id) }; }), '全部供应商'), sel('f-bstatus', 'status', ['未匹配', '已匹配', '不计'], '全部核对状态'),
         sel('f-bproject', 'bproject', ix.projects.filter(function (x) { return bills.some(function (b) { return b.project_id === x.id; }); }).map(function (x) { return { value: x.id, label: x.name }; }).concat([{ value: '-', label: '未归到项目' }]), '全部项目'),
@@ -1389,8 +1653,8 @@ dl{margin:0}
           row('含税 / 未税', money(b.amount_tax) + ' / ' + money(b.amount_net)), row('类型', b.kind), row('备注', b.note),
           row('之前的批注', [b.ann_project, b.ann_hours ? '实际时长 ' + b.ann_hours : '', b.ann_multiplier ? '实际倍率 ' + b.ann_multiplier : '', b.ann_issue].filter(Boolean).join('；')), row('来自文件', b.source_file))),
         iv ? h('div', { class: 'box' }, h('h3', {}, '已对到这场访谈', h('button', { class: 'btn small', id: 'b-unlink', onclick: function () { return act([Object.assign({}, b, { interview_id: null, status: '未匹配' })], '取消账单匹配'); } }, '取消匹配')),
-          h('div', {}, ivLabel(iv)), h('div', { class: 'muted small' }, diag(b, iv)),
-          h('div', { class: 'line', style: 'margin-top:8px' }, h('button', { class: 'btn small', id: 'b-fix-iv', onclick: function () { editInterview(iv); } }, '谈定了，去修正这场访谈的时长'))) : null,
+          h('div', {}, ivLabel(iv)), h('div', { class: 'muted small', id: 'b-verdict' }, cmpLine(cmpOf(iv))),
+          h('div', { class: 'line', style: 'margin-top:8px' }, h('button', { class: 'btn small', id: 'b-cmp', onclick: function () { diffDialog(cmpOf(iv)); } }, '看我方和账单的逐行对比'), h('button', { class: 'btn small', id: 'b-fix-iv', onclick: function () { editInterview(iv); } }, '谈定了，去修正这场访谈的时长'))) : null,
         b.hint && !iv ? h('div', { class: 'msg info' }, '整理历史账单时没能确定：' + b.hint) : null,
         iv ? null : h('div', { class: 'box' }, h('h3', {}, '可能是这几场'), sugs.length ? sugs.map(function (s) { return option(s.interview); }) : h('div', { class: 'muted' }, '没找到相近的访谈，可以在下面手动搜。'),
           h('div', { class: 'label' }, '手动查找'), find, found),
@@ -1767,7 +2031,7 @@ dl{margin:0}
           h('td', { class: 'r num' }, hrs(i._p.billable_hours), i._p.agreed ? h('div', { class: 't2' }, '对账确认') : (i._p.rule_hours != null && i._p.rule_hours !== i._p.billable_hours ? h('div', { class: 't2' }, '规则上限 ' + hrs(i._p.rule_hours)) : null)),
           h('td', { class: 'r num' }, i.multiplier == null ? h('span', { class: 'need' }, '倍率待补') : money(i._p.unit_price) + ' × ' + i.multiplier),
           h('td', { class: 'r' }, i.kind === '不收费' ? pill('不收费', 'line') : [h('span', { class: 'money' }, money(i._p.amount)), !i._p.agreed && i._p.rule_amount != null && i._p.rule_amount !== i._p.amount ? h('div', { class: 't2 num' }, '上限 ' + money(i._p.rule_amount)) : null]),
-          h('td', {}, settleCell(i)), h('td', { class: 'hide-sm muted' }, i.created_by)]);
+          h('td', {}, settleCell(i), ix.billed.get(i.id) ? h('button', { class: 'link small cmp-open', onclick: stop(function () { diffDialog(cmpOf(i)); }) }, '和账单对比') : null), h('td', { class: 'hide-sm muted' }, i.created_by)]);
       }), '没有符合条件的访谈。'));
     };
     renderRows();
@@ -1782,7 +2046,7 @@ dl{margin:0}
       h('div', { class: 'head' }, h('div', {}, h('h1', {}, '访谈与费用'), h('p', {}, '我方金额按少计：实际时长向下取到 15 分钟。供应商按自己的规则往多里记，表里同时列出规则上限；账单落在两者之间的标为「规则内多记」，可以去协商。对完账后点一行，填「对账确认时长」修正。'))),
       statHost,
       h('div', { class: 'filters' }, sel('f-project', 'project', ix.projects.map(function (x) { return { value: x.id, label: x.name }; }), '全部项目'), sel('f-month', 'month', months, '全部月份'),
-        sel('f-gap', 'gap', [{ value: 'yes', label: '只看缺信息的' }], '全部记录'), sel('f-settle', 'settle', ['未入账', '账单未到', '早于已导入账单', '部分入账', '已结清', '当时有疑问', '规则内多记', '超出规则', '已入账'], '全部入账状态'), count),
+        sel('f-gap', 'gap', [{ value: 'yes', label: '只看缺信息的' }], '全部记录'), sel('f-settle', 'settle', ['未入账', '账单未到', '早于已导入账单', '部分入账', '已结清', '当时有疑问', '规则内多记', '账单多记', '已入账'], '全部入账状态'), count),
       tableHost,
       h('div', { class: 'panel' }, h('h2', {}, '按项目汇总'), h('div', { class: 'tw' }, h('table', { id: 'by-project' },
         h('thead', {}, h('tr', {}, h('th', {}, '项目'), h('th', { class: 'r' }, '场次'), h('th', { class: 'r' }, '我方计时'), h('th', { class: 'r' }, '我方金额'), h('th', { class: 'r' }, '账单已入账'), h('th', { class: 'r' }, '未入账场次'), h('th', { class: 'r' }, '缺信息'))),
@@ -1843,16 +2107,17 @@ dl{margin:0}
           }));
         }) : h('div', { class: 'empty' }, '没有缺失的信息。')),
       (function () {
-        var un = ix.bills.filter(function (b) { return b.status === '未匹配'; }), dz = ix.bills.filter(function (b) { return b.review === '有疑问'; });
+        var un = ix.bills.filter(function (b) { return b.status === '未匹配'; }), dz = ix.bills.filter(function (b) { return b.review === '有疑问' && b.status !== '不计'; });
         var gap = store.list('interview').filter(function (i) { return settle(i).key === '未入账' && i.date && i._p.amount; });
         function bl(b, extra) {
           return h('div', { class: 'todo-item' }, h('button', { class: 'link', 'data-bill': b.id, onclick: function () { billDialog(b); } }, (b.vendor_id ? vendorName(b.vendor_id) : b.vendor_raw) + ' · ' + (b.title || '').replace(/\s+/g, ' ') + ' · ' + (b.service_month || '') + ' · ' + money(b.amount_tax)),
             h('span', { class: 'muted small' }, extra || ''));
         }
+        function verdict(b) { var iv = b.interview_id ? store.get(b.interview_id) : null, c = iv && ix.billed.has(iv.id) ? cmpOf(iv) : null; return !c ? '' : c.label === '已更正' ? '【后来的账单已扣回】' : c.diff ? '【现在账单比我方' + (c.diff > 0 ? '多 ' : '少 ') + money(Math.abs(c.diff)) + '】' : c.diff === 0 ? '【金额上没差】' : ''; }
         function grp(title, list, render, empty) { return h('div', { class: 'todo-group', 'data-group': title }, h('h3', {}, title + ' · ' + list.length), list.length ? list.slice(0, 60).map(render) : h('span', { class: 'muted' }, empty)); }
         return h('div', { class: 'panel', id: 'todo-bills' }, h('h2', {}, '账单', h('span', {}, (un.length + dz.length + gap.length) + ' 项'), h('button', { class: 'link small', id: 'todo-recon', onclick: function () { go('recon'); } }, '去对账')),
           grp('账单行还没对到访谈', un, function (b) { return bl(b, b.hint || '点开看可能是哪几场'); }, ix.bills.length ? '每一行账单都有着落了。' : '还没有导入账单。'),
-          grp('账单上当时标了问题，后来是否更正请确认', dz, function (b) { return bl(b, [b.ann_issue, b.ann_hours ? '实际时长 ' + b.ann_hours : '', b.ann_multiplier ? '实际倍率 ' + b.ann_multiplier : ''].filter(Boolean).join('；')); }, '没有遗留的疑问。'),
+          grp('账单上当时标了问题，后来是否更正请确认', dz, function (b) { return bl(b, [verdict(b), b.ann_issue, b.ann_hours ? '实际时长 ' + b.ann_hours : '', b.ann_multiplier ? '实际倍率 ' + b.ann_multiplier : ''].filter(Boolean).join('；')); }, '没有遗留的疑问。'),
           grp('账单覆盖的月份里聊过、但没找到对应账单的访谈', gap, function (i) {
             return h('div', { class: 'todo-item' }, h('button', { class: 'link', onclick: function () { openDetail(i.expert_id); } }, expertName(store.get(i.expert_id)) + '，' + i.date + '（' + ((store.get(i.project_id) || {}).name || '') + '）'),
               h('span', { class: 'muted small' }, vendorName(i.vendor_id) + ' · 我方 ' + money(i._p.amount)));
